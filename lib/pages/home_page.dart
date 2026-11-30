@@ -37,15 +37,10 @@ class HomePage extends StatelessWidget {
     final now = DateTime.now();
     final slot = mealForHour(now.hour);
     final picks = state.recommendations(now: now);
-    final mostOpened = state
-        .matches()
-        .where((m) => m.recipe.clicks > 0 && !m.recipe.hidden)
-        .toList()
-      ..sort((a, b) => b.recipe.clicks.compareTo(a.recipe.clicks));
 
     Widget mainFeed({bool includeBottomShoppingList = false}) {
       return ListView(
-        padding: const EdgeInsets.all(24),
+        padding: pagePadding(context),
         children: [
           PageHeader(
             title: _greeting(now.hour),
@@ -68,29 +63,9 @@ class HomePage extends StatelessWidget {
                   _PickCard(match: m, slot: slot, onTap: () => _open(context, m)),
               ],
             ),
-          if (mostOpened.isNotEmpty) ...[
+          if (includeBottomShoppingList) ...[
             const SizedBox(height: 28),
-            const _Heading('Most opened'),
-            const SizedBox(height: 8),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (final m in mostOpened.take(5))
-                    ListTile(
-                      title: Text(m.recipe.name),
-                      subtitle: Text(
-                        '${m.have.length}/${m.recipe.ingredients.length} ingredients on hand',
-                      ),
-                      trailing: Text(
-                        'Opened ${m.recipe.clicks}×',
-                        style: TextStyle(color: shades.muted),
-                      ),
-                      onTap: () => _open(context, m),
-                    ),
-                ],
-              ),
-            ),
+            _ShoppingListPanel(state: state, isSidePanel: false),
           ],
         ],
       );
@@ -155,6 +130,8 @@ class _PickCard extends StatelessWidget {
 
     final reasons = [
       if (fitsNow) 'Good for ${slot.label.toLowerCase()}',
+      if (r.favorite) 'Favorite',
+      if (r.timesMade > 0) 'Made ${r.timesMade}×',
       if (r.clicks > 0) 'Opened ${r.clicks}×',
       '${match.have.length}/$total on hand',
     ];

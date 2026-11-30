@@ -1,5 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-
 import 'app_theme.dart';
 
 class BurgerPage {
@@ -10,20 +11,20 @@ class BurgerPage {
 
 class _Layer {
   final Color color;
-  final double closedHeight;
-  final double openHeight;
-  final BorderRadius radius;
-  final double inset;
+  final Size closed;
+  final Size open;
+  final double topRadius;
+  final double bottomRadius;
   final int? page;
   final Color labelColor;
   final bool sesame;
 
   const _Layer({
     required this.color,
-    required this.closedHeight,
-    required this.openHeight,
-    required this.radius,
-    this.inset = 0,
+    required this.closed,
+    required this.open,
+    required this.topRadius,
+    required this.bottomRadius,
     this.page,
     this.labelColor = Colors.white,
     this.sesame = false,
@@ -33,199 +34,401 @@ class _Layer {
 const _layers = [
   _Layer(
     color: AppColors.bun,
-    closedHeight: 14,
-    openHeight: 34,
-    radius: BorderRadius.vertical(top: Radius.circular(40), bottom: Radius.circular(4)),
-    inset: 2,
+    closed: Size(44, 14),
+    open: Size(150, 34),
+    topRadius: 40,
+    bottomRadius: 4,
     sesame: true,
   ),
   _Layer(
     color: AppColors.lettuce,
-    closedHeight: 4,
-    openHeight: 10,
-    radius: BorderRadius.all(Radius.circular(6)),
+    closed: Size(48, 4),
+    open: Size(132, 10),
+    topRadius: 6,
+    bottomRadius: 6,
   ),
   _Layer(
     color: AppColors.cheese,
-    closedHeight: 4,
-    openHeight: 42,
-    radius: BorderRadius.all(Radius.circular(4)),
-    inset: 1,
+    closed: Size(46, 4),
+    open: Size(190, 50),
+    topRadius: 4,
+    bottomRadius: 4,
     page: 0,
     labelColor: Color(0xFF1F1A14),
   ),
   _Layer(
     color: AppColors.patty,
-    closedHeight: 7,
-    openHeight: 42,
-    radius: BorderRadius.all(Radius.circular(10)),
-    inset: 3,
+    closed: Size(42, 7),
+    open: Size(190, 50),
+    topRadius: 10,
+    bottomRadius: 10,
     page: 1,
   ),
   _Layer(
     color: Color.fromARGB(255, 212, 133, 255),
-    closedHeight: 3,
-    openHeight: 8,
-    radius: BorderRadius.all(Radius.circular(6)),
-    inset: 4,
+    closed: Size(40, 3),
+    open: Size(120, 8),
+    topRadius: 6,
+    bottomRadius: 6,
   ),
   _Layer(
     color: AppColors.tomato,
-    closedHeight: 4,
-    openHeight: 42,
-    radius: BorderRadius.all(Radius.circular(8)),
-    inset: 2,
+    closed: Size(44, 4),
+    open: Size(190, 50),
+    topRadius: 8,
+    bottomRadius: 8,
     page: 2,
   ),
   _Layer(
     color: AppColors.bun,
-    closedHeight: 9,
-    openHeight: 22,
-    radius: BorderRadius.vertical(top: Radius.circular(4), bottom: Radius.circular(16)),
-    inset: 2,
+    closed: Size(44, 9),
+    open: Size(150, 26),
+    topRadius: 4,
+    bottomRadius: 16,
   ),
 ];
 
-class BurgerSidebar extends StatefulWidget {
-  final Color accent;
-  final bool darkMode;
+const _closedGap = 0.0;
+const _openGap = 18.0;
+const _arcRadius = 191.0;
+const _tilt = 0.45;
+
+List<double> _stackCenters(List<double> heights, double gap) {
+  final total = heights.fold<double>(0, (a, h) => a + h) + gap * (heights.length - 1);
+  var y = -total / 2;
+  final centers = <double>[];
+  for (final h in heights) {
+    centers.add(y + h / 2);
+    y += h + gap;
+  }
+  return centers;
+}
+
+final _closedCenters = _stackCenters([for (final l in _layers) l.closed.height], _closedGap);
+final _openAngles = [
+  for (final c in _stackCenters([for (final l in _layers) l.open.height], _openGap)) c / _arcRadius,
+];
+
+final _verticalExtent = [
+  for (var i = 0; i < _layers.length; i++)
+    (_arcRadius * math.sin(_openAngles[i])).abs() + _layers[i].open.height / 2,
+].reduce(math.max);
+
+final _horizontalExtent = [
+  for (var i = 0; i < _layers.length; i++)
+    _arcRadius * math.cos(_openAngles[i]) + _layers[i].open.width / 2,
+].reduce(math.max);
+
+class BurgerFanMenu extends StatefulWidget {
+  final double railWidth;
   final List<BurgerPage> pages;
   final int selected;
+  final bool pinned;
   final ValueChanged<int> onSelect;
+  final VoidCallback onBurgerTap;
 
-  const BurgerSidebar({
+  const BurgerFanMenu({
     super.key,
-    required this.accent,
-    required this.darkMode,
+    required this.railWidth,
     required this.pages,
     required this.selected,
+    required this.pinned,
     required this.onSelect,
+    required this.onBurgerTap,
   });
 
   @override
-  State<BurgerSidebar> createState() => _BurgerSidebarState();
+  State<BurgerFanMenu> createState() => _BurgerFanMenuState();
 }
 
-class _BurgerSidebarState extends State<BurgerSidebar> {
+class _BurgerFanMenuState extends State<BurgerFanMenu> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
   bool _hover = false;
-  bool _pinned = false;
+  Timer? _exitTimer;
 
-  bool get _open => _hover || _pinned;
+  bool get _open => _hover || widget.pinned;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pinned) _controller.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(BurgerFanMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncAnimation();
+  }
+
+  @override
+  void dispose() {
+    _exitTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _syncAnimation() {
+    if (_open) {
+      _controller.forward();
+    } else {
+      _controller.reverse();
+    }
+  }
+
+  void _onEnter() {
+    _exitTimer?.cancel();
+    if (!_hover) {
+      setState(() => _hover = true);
+      _syncAnimation();
+    }
+  }
+
+  void _onExit() {
+    _exitTimer?.cancel();
+    _exitTimer = Timer(const Duration(milliseconds: 150), () {
+      if (!mounted) return;
+      setState(() => _hover = false);
+      _syncAnimation();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final shades = AppShades.of(context);
+    final ink = AppShades.of(context).ink;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        width: _open ? 220 : 76,
-        color: AppColors.sidebarFor(widget.accent, widget.darkMode),
-        padding: const EdgeInsets.fromLTRB(14, 20, 14, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < _layers.length; i++) _buildLayer(i, shades),
-          ],
-        ),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final cy = height / 2;
+        final cx = widget.railWidth / 2;
+        final scale = math
+            .min((cy - 16) / _verticalExtent, (constraints.maxWidth - cx - 16) / _horizontalExtent)
+            .clamp(0.45, 2.1)
+            .toDouble();
+        final closedScale = widget.railWidth / 76;
+        final coverRadius = math.sqrt(
+          math.pow(constraints.maxWidth, 2) + math.pow(cy, 2),
+        );
+        final hotspotHeight = 45 * closedScale + 40;
+
+        return MouseRegion(
+          hitTestBehavior: HitTestBehavior.deferToChild,
+          onEnter: (_) => _onEnter(),
+          onExit: (_) => _onExit(),
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final t = _controller.value;
+              final discT = Curves.easeOutCubic.transform(t);
+              final discR = (_horizontalExtent + 24) * scale * discT;
+
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (discT > 0.01)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _CoverPainter(Offset(cx, cy), coverRadius * discT),
+                        ),
+                      ),
+                    ),
+                  if (discR > 1)
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _HoverAreaPainter(Offset(cx, cy), discR),
+                      ),
+                    ),
+                  Positioned(
+                    left: 0,
+                    top: cy - hotspotHeight / 2,
+                    width: widget.railWidth,
+                    height: hotspotHeight,
+                    child: Semantics(
+                      button: true,
+                      label: widget.pinned ? 'Unpin menu' : 'Pin menu open',
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onBurgerTap,
+                          child: Center(
+                            child: Opacity(
+                              opacity: Curves.easeIn.transform(t),
+                              child: Icon(
+                                widget.pinned ? Icons.push_pin : Icons.push_pin_outlined,
+                                size: 28,
+                                color: ink.withValues(alpha: 0.75),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  for (var i = 0; i < _layers.length; i++)
+                    _buildLayer(i, t, cx, cy, scale, closedScale, ink),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildLayer(int i, AppShades shades) {
+  Widget _buildLayer(int i, double t, double cx, double cy, double scale, double closedScale, Color ink) {
     final layer = _layers[i];
-    final page = layer.page;
-    final selected = page != null && page == widget.selected;
+    final start = i * 0.05;
+    final lt = Curves.easeOutCubic.transform(
+      ((t - start) / 0.62).clamp(0.0, 1.0).toDouble(),
+    );
+    final angle = _openAngles[i];
 
-    final box = AnimatedContainer(
-      duration: Duration(milliseconds: 220 + i * 35),
-      curve: Curves.easeOutCubic,
-      height: _open ? layer.openHeight : layer.closedHeight,
-      margin: EdgeInsets.only(
-        top: _open && i > 0 ? 8 : 0,
-        left: layer.inset,
-        right: layer.inset,
-      ),
+    final closedCenter = Offset(cx, cy + _closedCenters[i] * closedScale);
+    final openCenter = Offset(
+      cx + _arcRadius * scale * math.cos(angle),
+      cy + _arcRadius * scale * math.sin(angle),
+    );
+    final center = Offset.lerp(closedCenter, openCenter, lt)!;
+    final size = Size.lerp(layer.closed * closedScale, layer.open * scale, lt)!;
+
+    final page = layer.page;
+    final hasPage = page != null && page < widget.pages.length;
+    final selected = hasPage && page == widget.selected;
+    final labelOpacity = ((t - 0.55) / 0.45).clamp(0.0, 1.0).toDouble();
+
+    Widget box = Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: layer.color,
-        borderRadius: layer.radius,
-        border: selected && _open ? Border.all(color: shades.ink, width: 2.5) : null,
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(_radius(layer.topRadius, scale, closedScale, lt)),
+          bottom: Radius.circular(_radius(layer.bottomRadius, scale, closedScale, lt)),
+        ),
+        border: selected && lt > 0.5 ? Border.all(color: ink, width: 2.5) : null,
+        boxShadow: lt > 0.5
+            ? [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 6, offset: const Offset(0, 2))]
+            : null,
       ),
       child: layer.sesame
           ? const _Sesame()
-          : page == null || page >= widget.pages.length
-              ? null
-              : _Label(
-                  page: widget.pages[page],
-                  color: layer.labelColor,
-                  visible: _open,
-                  selected: selected,
-                ),
+          : hasPage && labelOpacity > 0
+              ? Opacity(
+                  opacity: labelOpacity,
+                  child: _Label(
+                    page: widget.pages[page],
+                    color: layer.labelColor,
+                    selected: selected,
+                    maxSize: layer.open * scale,
+                    scale: scale,
+                  ),
+                )
+              : null,
     );
 
-    if (page != null && _open) {
-      return MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(onTap: () => widget.onSelect(page), child: box),
+    if (hasPage) {
+      box = IgnorePointer(
+        ignoring: t < 0.6,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => widget.onSelect(page),
+            child: Semantics(button: true, label: widget.pages[page].label, child: box),
+          ),
+        ),
       );
+    } else {
+      box = IgnorePointer(ignoring: t < 0.6, child: box);
     }
 
-    return Tooltip(
-      message: _pinned ? 'Unpin menu' : 'Pin menu open',
-      waitDuration: const Duration(milliseconds: 800),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: () => setState(() => _pinned = !_pinned),
-          child: box,
-        ),
-      ),
+    return Positioned(
+      left: center.dx - size.width / 2,
+      top: center.dy - size.height / 2,
+      width: size.width,
+      height: size.height,
+      child: Transform.rotate(angle: angle * _tilt * lt, child: box),
     );
   }
+}
+
+double _radius(double radius, double scale, double closedScale, double t) =>
+    radius * closedScale + (radius * scale - radius * closedScale) * t;
+
+class _CoverPainter extends CustomPainter {
+  final Offset center;
+  final double radius;
+  _CoverPainter(this.center, this.radius);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawCircle(center, radius, Paint()..color = Colors.white.withValues(alpha: 0.3));
+  }
+
+  @override
+  bool shouldRepaint(_CoverPainter oldDelegate) =>
+      oldDelegate.center != center || oldDelegate.radius != radius;
+}
+
+class _HoverAreaPainter extends CustomPainter {
+  final Offset center;
+  final double radius;
+  _HoverAreaPainter(this.center, this.radius);
+
+  @override
+  void paint(Canvas canvas, Size size) {}
+
+  @override
+  bool hitTest(Offset position) =>
+      position.dx >= 0 && (position - center).distance <= radius;
+
+  @override
+  bool shouldRepaint(_HoverAreaPainter oldDelegate) =>
+      oldDelegate.center != center || oldDelegate.radius != radius;
 }
 
 class _Label extends StatelessWidget {
   final BurgerPage page;
   final Color color;
-  final bool visible;
   final bool selected;
+  final Size maxSize;
+  final double scale;
 
   const _Label({
     required this.page,
     required this.color,
-    required this.visible,
     required this.selected,
+    required this.maxSize,
+    required this.scale,
   });
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedOpacity(
-      duration: const Duration(milliseconds: 180),
-      opacity: visible ? 1 : 0,
-      child: OverflowBox(
-        alignment: Alignment.centerLeft,
-        minWidth: 0,
-        maxWidth: 200,
-        minHeight: 0,
-        maxHeight: 42,
+    return OverflowBox(
+      minWidth: 0,
+      maxWidth: maxSize.width,
+      minHeight: 0,
+      maxHeight: maxSize.height,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: EdgeInsets.symmetric(horizontal: 14 * scale),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(page.icon, size: 20, color: color),
-              const SizedBox(width: 10),
+              Icon(page.icon, size: 20 * scale, color: color),
+              SizedBox(width: 10 * scale),
               Text(
                 page.label,
                 maxLines: 1,
                 softWrap: false,
                 style: TextStyle(
                   color: color,
-                  fontSize: 15,
+                  fontSize: 15 * scale,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                 ),
               ),

@@ -99,7 +99,7 @@ class _RecipesPageState extends State<RecipesPage> {
     if (_activeFilters.difficulty != null && r.difficulty != _activeFilters.difficulty) return false;
     
     if (_activeFilters.type != null && _activeFilters.type!.isNotEmpty) {
-      if (!r.type.toLowerCase().contains(_activeFilters.type!.toLowerCase())) return false;
+      if (r.type.toLowerCase() != _activeFilters.type!.toLowerCase()) return false;
     }
     
     if (_activeFilters.servings != null) {
@@ -151,6 +151,17 @@ class _RecipesPageState extends State<RecipesPage> {
     return textMatch && _matchesFilters(r);
   }
 
+  List<String> _availableTypes() {
+    final types = <String>['Appetizer', 'Entree', 'Dessert', 'Drink'];
+    for (final r in widget.state.recipes) {
+      final t = r.type.trim();
+      if (t.isNotEmpty && !types.any((x) => x.toLowerCase() == t.toLowerCase())) {
+        types.add(t);
+      }
+    }
+    return types;
+  }
+
   @override
   void dispose() {
     _search.dispose();
@@ -183,6 +194,7 @@ class _RecipesPageState extends State<RecipesPage> {
     padding: const EdgeInsets.only(bottom: 10),
     child: RecipeCard(
       match: m,
+      autoHideReason: widget.state.autoHideReason(m.recipe),
       onTap: () => _openDetails(m),
       onFavorite: () => widget.state.toggleFavorite(m.recipe),
       onHide: () => widget.state.toggleHidden(m.recipe),
@@ -192,18 +204,90 @@ class _RecipesPageState extends State<RecipesPage> {
   @override
   Widget build(BuildContext context) {
     final shades = AppShades.of(context);
+    final narrow = isNarrow(context);
     final matches = widget.state
         .matches(meals: _filters)
         .where((m) => _matchesSearch(m.recipe))
         .toList();
-    final favorites = matches.where((m) => m.recipe.favorite).toList();
-    final hidden = matches.where((m) => m.recipe.hidden).toList();
-    final rest = matches
-        .where((m) => !m.recipe.favorite && !m.recipe.hidden)
-        .toList();
+    final hidden = matches.where((m) => widget.state.isHidden(m.recipe)).toList();
+    final visible = matches.where((m) => !widget.state.isHidden(m.recipe)).toList();
+    final favorites = visible.where((m) => m.recipe.favorite).toList();
+    final rest = visible.where((m) => !m.recipe.favorite).toList();
+    final nothingToShow = visible.isEmpty && (!_showHidden || hidden.isEmpty);
+
+    final searchField = TextField(
+      controller: _search,
+      onChanged: (value) => setState(() => _query = value),
+      keyboardType: TextInputType.text,
+      decoration: InputDecoration(
+        hintText: _searchBy.hint,
+        prefixIcon: const Icon(Icons.search),
+        // Suffix actions inside search bar: clear text or open popup filter
+        suffixIcon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_query.isNotEmpty)
+              IconButton(
+                tooltip: 'Clear search',
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  _search.clear();
+                  setState(() => _query = '');
+                },
+              ),
+            IconButton(
+              tooltip: _showHidden
+                  ? 'Hide hidden recipes'
+                  : 'Show hidden recipes (${hidden.length})',
+              isSelected: _showHidden,
+              icon: Badge(
+                isLabelVisible: !_showHidden && hidden.isNotEmpty,
+                label: Text('${hidden.length}'),
+                child: Icon(
+                  _showHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                ),
+              ),
+              onPressed: () => setState(() => _showHidden = !_showHidden),
+            ),
+            // The filter dialog button
+            IconButton(
+              tooltip: 'Filter recipes',
+              icon: Badge(
+                isLabelVisible: _activeFilters.hasActiveFilters,
+                child: const Icon(Icons.tune),
+              ),
+              onPressed: () async {
+                await showDialog(
+                  context: context,
+                  builder: (_) => _RecipeFilterDialog(
+                    currentFilters: _activeFilters,
+                    availableTypes: _availableTypes(),
+                  ),
+                );
+                setState(() {}); // Refresh list with new filter values
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final searchByToggle = SegmentedButton<_SearchBy>(
+      segments: [
+        for (final s in _SearchBy.values)
+          ButtonSegment(value: s, label: Text(s.label)),
+      ],
+      selected: {_searchBy},
+      showSelectedIcon: false,
+      onSelectionChanged: (s) => setState(() {
+        _searchBy = s.first;
+        _search.clear();
+        _query = '';
+      }),
+    );
 
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -217,75 +301,31 @@ class _RecipesPageState extends State<RecipesPage> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _search,
-                  onChanged: (value) => setState(() => _query = value),
-                  keyboardType: TextInputType.text,
-                  decoration: InputDecoration(
-                    hintText: _searchBy.hint,
-                    prefixIcon: const Icon(Icons.search),
-                    // Suffix actions inside search bar: clear text or open popup filter
-                    suffixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_query.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              _search.clear();
-                              setState(() => _query = '');
-                            },
-                          ),
-                        // The filter dialog button
-                        IconButton(
-                          tooltip: 'Filter recipes',
-                          icon: Badge(
-                            isLabelVisible: _activeFilters.hasActiveFilters,
-                            child: const Icon(Icons.tune),
-                          ),
-                          onPressed: () async {
-                            await showDialog(
-                              context: context,
-                              builder: (_) => _RecipeFilterDialog(currentFilters: _activeFilters),
-                            );
-                            setState(() {}); // Refresh list with new filter values
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SegmentedButton<_SearchBy>(
-                segments: [
-                  for (final s in _SearchBy.values)
-                    ButtonSegment(value: s, label: Text(s.label)),
-                ],
-                selected: {_searchBy},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => setState(() {
-                  _searchBy = s.first;
-                  _search.clear();
-                  _query = '';
-                }),
-              ),
-            ],
-          ),
+          if (narrow) ...[
+            searchField,
+            const SizedBox(height: 8),
+            searchByToggle,
+          ] else
+            Row(
+              children: [
+                Expanded(child: searchField),
+                const SizedBox(width: 12),
+                searchByToggle,
+              ],
+            ),
           const SizedBox(height: 16),
           Expanded(
-            child: matches.isEmpty
+            child: nothingToShow
                 ? Center(
                     child: Text(
                       _query.trim().isNotEmpty
                           ? 'No recipes match "$_query".'
+                          : hidden.isNotEmpty
+                          ? 'All matching recipes are hidden. Tap the eye icon in the search bar to show them.'
                           : _activeFilters.hasActiveFilters
                           ? 'No recipes match these filters.'
                           : 'No recipes yet. Add one to get started.',
+                      textAlign: TextAlign.center,
                       style: TextStyle(color: shades.muted),
                     ),
                   )
@@ -309,17 +349,13 @@ class _RecipesPageState extends State<RecipesPage> {
                         for (final m in rest) _card(m),
                         const SizedBox(height: 12),
                       ],
-                      if (hidden.isNotEmpty) ...[
+                      if (_showHidden && hidden.isNotEmpty) ...[
                         _SectionLabel(
                           icon: Icons.visibility_off_outlined,
                           label: 'Hidden',
                           count: hidden.length,
-                          expanded: _showHidden,
-                          onTap: () =>
-                              setState(() => _showHidden = !_showHidden),
                         ),
-                        if (_showHidden)
-                          for (final m in hidden) _card(m),
+                        for (final m in hidden) _card(m),
                       ],
                     ],
                   ),
@@ -332,7 +368,8 @@ class _RecipesPageState extends State<RecipesPage> {
 
 class _RecipeFilterDialog extends StatefulWidget {
   final RecipeFilterState currentFilters;
-  const _RecipeFilterDialog({required this.currentFilters});
+  final List<String> availableTypes;
+  const _RecipeFilterDialog({required this.currentFilters, required this.availableTypes});
 
   @override
   State<_RecipeFilterDialog> createState() => _RecipeFilterDialogState();
@@ -348,7 +385,7 @@ class _RecipeFilterDialogState extends State<_RecipeFilterDialog> {
   late final TextEditingController _protein = TextEditingController(text: widget.currentFilters.minProtein?.toString() ?? '');
   late final TextEditingController _carbs = TextEditingController(text: widget.currentFilters.maxCarbs?.toString() ?? '');
   late final TextEditingController _fat = TextEditingController(text: widget.currentFilters.maxFat?.toString() ?? '');
-  late final TextEditingController _type = TextEditingController(text: widget.currentFilters.type ?? '');
+  late String? _type = widget.currentFilters.type;
 
   @override
   void dispose() {
@@ -358,7 +395,6 @@ class _RecipeFilterDialogState extends State<_RecipeFilterDialog> {
     _protein.dispose();
     _carbs.dispose();
     _fat.dispose();
-    _type.dispose();
     super.dispose();
   }
 
@@ -417,11 +453,26 @@ class _RecipeFilterDialogState extends State<_RecipeFilterDialog> {
               ),
               const SizedBox(height: 16),
 
-              TextField(
-                controller: _type,
-                decoration: const InputDecoration(labelText: 'Type (e.g. Entree)'),
+              const Text('Type', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Any'),
+                    selected: _type == null || _type!.isEmpty,
+                    onSelected: (_) => setState(() => _type = null),
+                  ),
+                  for (final t in widget.availableTypes)
+                    ChoiceChip(
+                      label: Text(t),
+                      selected: _type?.toLowerCase() == t.toLowerCase(),
+                      onSelected: (_) => setState(() => _type = t),
+                    ),
+                ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               
               // Servings (Integer only)
               TextField(
@@ -495,7 +546,7 @@ class _RecipeFilterDialogState extends State<_RecipeFilterDialog> {
           onPressed: () {
             widget.currentFilters.meal = _meal;
             widget.currentFilters.difficulty = _difficulty;
-            widget.currentFilters.type = _type.text.trim();
+            widget.currentFilters.type = _type;
             widget.currentFilters.servings = int.tryParse(_servings.text.trim());
             widget.currentFilters.maxDuration = double.tryParse(_duration.text.trim());
             widget.currentFilters.maxCalories = double.tryParse(_calories.text.trim());
@@ -563,6 +614,7 @@ class _SectionLabel extends StatelessWidget {
 
 class RecipeCard extends StatelessWidget {
   final RecipeMatch match;
+  final String? autoHideReason;
   final VoidCallback onTap;
   final VoidCallback onFavorite;
   final VoidCallback onHide;
@@ -570,6 +622,7 @@ class RecipeCard extends StatelessWidget {
   const RecipeCard({
     super.key,
     required this.match,
+    this.autoHideReason,
     required this.onTap,
     required this.onFavorite,
     required this.onHide,
@@ -627,6 +680,17 @@ class RecipeCard extends StatelessWidget {
                         color: complete ? shades.matchComplete : shades.muted,
                       ),
                     ),
+                    if (r.hidden || autoHideReason != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        r.hidden ? 'Hidden by you' : 'Hidden: $autoHideReason',
+                        style: TextStyle(
+                          color: shades.muted,
+                          fontSize: 12.5,
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -640,16 +704,23 @@ class RecipeCard extends StatelessWidget {
                   color: r.favorite ? primary : shades.muted,
                 ),
               ),
-              IconButton(
-                tooltip: r.hidden ? 'Unhide' : 'Hide',
-                onPressed: onHide,
-                icon: Icon(
-                  r.hidden
-                      ? Icons.visibility_outlined
-                      : Icons.visibility_off_outlined,
-                  color: shades.muted,
+              if (autoHideReason != null && !r.hidden)
+                IconButton(
+                  tooltip: '$autoHideReason (change in Account preferences)',
+                  onPressed: null,
+                  icon: Icon(Icons.block, color: shades.muted),
+                )
+              else
+                IconButton(
+                  tooltip: r.hidden ? 'Unhide' : 'Hide',
+                  onPressed: onHide,
+                  icon: Icon(
+                    r.hidden
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    color: shades.muted,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -660,6 +731,47 @@ class RecipeCard extends StatelessWidget {
 
 String _formatNumber(double value) =>
     value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
+
+String _dailyValue(double amount, double dailyValue) =>
+    ' (${(amount / dailyValue * 100).round()}% DV)';
+
+List<String> splitInstructionSteps(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return [];
+  final leadingNumber = RegExp(r'^\d{1,2}[.)]\s+');
+
+  final lines = trimmed
+      .split('\n')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  if (lines.length > 1) {
+    return lines.map((l) => l.replaceFirst(leadingNumber, '')).toList();
+  }
+
+  final marker = RegExp(r'(?:^|\s)(\d{1,2})[.)]\s+');
+  final markerStarts = <int>[];
+  final contentStarts = <int>[];
+  var expected = 1;
+  for (final m in marker.allMatches(trimmed)) {
+    if (int.parse(m.group(1)!) == expected) {
+      markerStarts.add(m.start);
+      contentStarts.add(m.end);
+      expected++;
+    }
+  }
+  if (markerStarts.length < 2) return [trimmed.replaceFirst(leadingNumber, '')];
+
+  final steps = <String>[];
+  final intro = trimmed.substring(0, markerStarts.first).trim();
+  if (intro.isNotEmpty) steps.add(intro);
+  for (var i = 0; i < contentStarts.length; i++) {
+    final end = i + 1 < markerStarts.length ? markerStarts[i + 1] : trimmed.length;
+    final step = trimmed.substring(contentStarts[i], end).trim();
+    if (step.isNotEmpty) steps.add(step);
+  }
+  return steps;
+}
 
 class RecipeDetailDialog extends StatelessWidget {
   final RecipeMatch match;
@@ -679,11 +791,7 @@ class RecipeDetailDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final shades = AppShades.of(context);
     final r = match.recipe;
-    final steps = r.instructions
-        .split('\n')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
+    final steps = splitInstructionSteps(r.instructions);
 
     final details = [
       if (r.duration != null && r.duration! > 0) (Icons.schedule, '${r.duration} min'),
@@ -693,10 +801,10 @@ class RecipeDetailDialog extends StatelessWidget {
     ];
 
     final nutritionDetails = [
-      if (r.calories > 0) (Icons.local_fire_department, '${_formatNumber(r.calories)} kcal'),
-      if (r.protein > 0) (Icons.fitness_center, '${_formatNumber(r.protein)} g protein'),
-      if (r.carbs > 0) (Icons.bakery_dining, '${_formatNumber(r.carbs)} g carbs'),
-      if (r.fat > 0) (Icons.egg, '${_formatNumber(r.fat)} g fat'),
+      if (r.calories > 0) (Icons.local_fire_department, '${_formatNumber(r.calories)} kcal${_dailyValue(r.calories, 2000)}'),
+      if (r.protein > 0) (Icons.fitness_center, '${_formatNumber(r.protein)} g protein${_dailyValue(r.protein, 50)}'),
+      if (r.carbs > 0) (Icons.bakery_dining, '${_formatNumber(r.carbs)} g carbs${_dailyValue(r.carbs, 275)}'),
+      if (r.fat > 0) (Icons.egg, '${_formatNumber(r.fat)} g fat${_dailyValue(r.fat, 78)}'),
     ];
 
     return AlertDialog(
@@ -804,7 +912,7 @@ class RecipeDetailDialog extends StatelessWidget {
                     Expanded(
                       child: Text(
                         ing.quantity.isNotEmpty
-                            ? '${ing.quantity} ${ing.name}'
+                            ? '${state.displayQuantity(ing.quantity)} ${ing.name}'
                             : ing.name,
                       ),
                     ),

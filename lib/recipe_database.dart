@@ -22,7 +22,7 @@ class RecipeDatabase {
 
     return await openDatabase(
       path,
-      version: 4,
+      version: 5,
       onCreate: _createDB, // This triggers only on first app launch
       onUpgrade: _upgradeDB,
     );
@@ -54,7 +54,8 @@ class RecipeDatabase {
         servingSize INTEGER,
         favorite INTEGER NOT NULL DEFAULT 0,
         hidden INTEGER NOT NULL DEFAULT 0,
-        clicks INTEGER NOT NULL DEFAULT 0
+        clicks INTEGER NOT NULL DEFAULT 0,
+        timesMade INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -1556,6 +1557,9 @@ class RecipeDatabase {
       await _addColumnIfMissing(db, 'clicks', 'INTEGER NOT NULL DEFAULT 0');
       await _insertStarterRecipes(db);
     }
+    if (oldVersion < 5) {
+      await _addColumnIfMissing(db, 'timesMade', 'INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   Future _addColumnIfMissing(Database db, String column, String definition) async {
@@ -1627,5 +1631,10 @@ class RecipeDatabase {
     Future<int> incrementClicks(int id) async {
     final db = await instance.database;
     return await db.rawUpdate('UPDATE Recipes SET clicks = clicks + 1 WHERE id = ?', [id]);
+  }
+
+  Future<int> incrementTimesMade(int id) async {
+    final db = await instance.database;
+    return await db.rawUpdate('UPDATE Recipes SET timesMade = timesMade + 1 WHERE id = ?', [id]);
   }
 }

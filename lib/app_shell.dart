@@ -4,6 +4,7 @@ import 'package:window_manager/window_manager.dart';
 import 'app_state.dart';
 import 'app_theme.dart';
 import 'burger_sidebar.dart';
+import 'page_header.dart';
 import 'pages/preferences.dart';
 import 'pages/home_page.dart';
 import 'pages/inventory_page.dart';
@@ -71,13 +72,16 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _selected = 0;
+  bool _menuPinned = false;
 
   Widget _pageFor(int index) => switch (index) {
         0 => HomePage(state: widget.state),
         1 => InventoryPage(state: widget.state),
         2 => RecipesPage(state: widget.state),
-        _ => const AccountPage(),
+        _ => AccountPage(state: widget.state),
       };
+
+  void _closeMenu() => setState(() => _menuPinned = false);
 
   @override
   Widget build(BuildContext context) {
@@ -86,50 +90,115 @@ class _AppShellState extends State<AppShell> {
       builder: (context, _) {
         final tab = appTabs[_selected];
         final dark = widget.state.darkMode;
+        final custom = widget.state.pageAccents[tab.label];
+        final accent = custom ?? tab.accent;
+        final background = custom == null
+            ? (dark ? tab.darkBg : tab.lightBg)
+            : (dark ? AppColors.darkBgFor(custom) : AppColors.lightBgFor(custom));
 
-        return AnimatedTheme(
-          data: buildAppTheme(tab.accent, dark),
-          child: Scaffold(
-            body: Column(
-              children: [
-                AppBanner(
-                  color: tab.accent,
-                  darkMode: dark,
-                  accountSelected: _selected == _accountIndex,
-                  onToggleDarkMode: widget.state.toggleDarkMode,
-                  onAccount: () => setState(() => _selected = _accountIndex),
-                ),
-                Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+        final media = MediaQuery.of(context);
+        final topInset = media.padding.top;
+        final bannerHeight = 56 + topInset;
+        final railWidth = media.size.width < narrowBreakpoint ? 96.0 : 192.0;
+        final railColor = AppColors.sidebarFor(accent, dark);
+
+        return PopScope(
+          canPop: !_menuPinned,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _closeMenu();
+          },
+          child: AnimatedTheme(
+            data: buildAppTheme(accent, dark),
+            child: Scaffold(
+              body: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Column(
                     children: [
-                      BurgerSidebar(
-                        accent: tab.accent,
+                      AppBanner(
+                        color: accent,
+                        topInset: topInset,
                         darkMode: dark,
-                        pages: [
-                          for (final t in appTabs.take(_accountIndex))
-                            BurgerPage(t.label, t.icon),
-                        ],
-                        selected: _selected,
-                        onSelect: (i) => setState(() => _selected = i),
+                        accountSelected: _selected == _accountIndex,
+                        onToggleDarkMode: widget.state.toggleDarkMode,
+                        onAccount: () => setState(() => _selected = _accountIndex),
                       ),
                       Expanded(
-                        child: TabBackground(
-                          tab: tab,
-                          dark: dark,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            child: KeyedSubtree(
-                              key: ValueKey(_selected),
-                              child: _pageFor(_selected),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 250),
+                              width: railWidth,
+                              color: railColor,
                             ),
-                          ),
+                            Expanded(
+                              child: TabBackground(
+                                tab: tab,
+                                colors: background,
+                                child: SafeArea(
+                                  top: false,
+                                  left: false,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 180),
+                                    child: KeyedSubtree(
+                                      key: ValueKey(_selected),
+                                      child: _pageFor(_selected),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ),
-              ],
+                  if (_menuPinned)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _closeMenu,
+                      ),
+                    ),
+                  Positioned(
+                    left: 0,
+                    top: bannerHeight,
+                    right: 0,
+                    bottom: 0,
+                    child: BurgerFanMenu(
+                      railWidth: railWidth,
+                      pages: [
+                        for (final t in appTabs.take(_accountIndex))
+                          BurgerPage(t.label, t.icon),
+                      ],
+                      selected: _selected,
+                      pinned: _menuPinned,
+                      onBurgerTap: () => setState(() => _menuPinned = !_menuPinned),
+                      onSelect: (i) => setState(() {
+                        _selected = i;
+                        _menuPinned = false;
+                      }),
+                    ),
+                  ),
+                  if (_menuPinned) ...[
+                    Positioned(
+                      right: 16,
+                      bottom: media.padding.bottom + 16,
+                      child: Tooltip(
+                        message: 'Help (coming soon)',
+                        child: FloatingActionButton.small(
+                          heroTag: null,
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppShades.light.ink,
+                          onPressed: () {},
+                          child: const Icon(Icons.question_mark),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         );
@@ -140,6 +209,7 @@ class _AppShellState extends State<AppShell> {
 
 class AppBanner extends StatelessWidget {
   final Color color;
+  final double topInset;
   final bool darkMode;
   final bool accountSelected;
   final VoidCallback onToggleDarkMode;
@@ -148,6 +218,7 @@ class AppBanner extends StatelessWidget {
   const AppBanner({
     super.key,
     required this.color,
+    required this.topInset,
     required this.darkMode,
     required this.accountSelected,
     required this.onToggleDarkMode,
@@ -156,52 +227,73 @@ class AppBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const title = Text(
-      'Food Buddy',
-      style: TextStyle(
-        color: AppColors.bannerText,
-        fontFamily: 'CaveatBrush',
-        fontSize: 26,
-      ),
-    );
+    final fg = AppColors.onColor(color);
+    final title = _LogoText(color: fg);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
-      height: 56,
+      height: 56 + topInset,
       color: color,
-      padding: EdgeInsets.only(left: isMac ? 76 : 20),
+      padding: EdgeInsets.only(left: isMac ? 76 : 20, top: topInset),
       child: Row(
         children: [
           Expanded(
             child: isDesktop
                 ? DragToMoveArea(
-                    child: const SizedBox.expand(
+                    child: SizedBox.expand(
                       child: Align(alignment: Alignment.centerLeft, child: title),
                     ),
                   )
-                : const Align(alignment: Alignment.centerLeft, child: title),
+                : Align(alignment: Alignment.centerLeft, child: title),
           ),
           IconButton(
             tooltip: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
             onPressed: onToggleDarkMode,
-            color: AppColors.bannerText,
+            color: fg,
             icon: Icon(darkMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
           ),
           const SizedBox(width: 4),
           IconButton(
             tooltip: 'Account and preferences',
             onPressed: onAccount,
-            color: AppColors.bannerText,
+            color: fg,
             style: IconButton.styleFrom(
               backgroundColor:
-                  accountSelected ? Colors.white.withValues(alpha: 0.2) : Colors.transparent,
+                  accountSelected ? fg.withValues(alpha: 0.2) : Colors.transparent,
             ),
             icon: Icon(accountSelected ? Icons.person : Icons.person_outline),
           ),
           SizedBox(width: showCustomWindowButtons ? 12 : 16),
-          if (showCustomWindowButtons) const WindowButtons(),
+          if (showCustomWindowButtons) WindowButtons(color: fg),
         ],
       ),
+    );
+  }
+}
+
+class _LogoText extends StatelessWidget {
+  final Color color;
+  const _LogoText({required this.color});
+
+  static const strokeWidth = 1.8;
+
+  @override
+  Widget build(BuildContext context) {
+    const base = TextStyle(fontFamily: 'CaveatBrush', fontSize: 28, height: 1.1);
+    return Stack(
+      children: [
+        Text(
+          'Food Buddy',
+          style: base.copyWith(
+            foreground: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = strokeWidth
+              ..strokeJoin = StrokeJoin.round
+              ..color = color,
+          ),
+        ),
+        Text('Food Buddy', style: base.copyWith(color: color)),
+      ],
     );
   }
 }
@@ -209,7 +301,8 @@ class AppBanner extends StatelessWidget {
 
 
 class WindowButtons extends StatelessWidget {
-  const WindowButtons({super.key});
+  final Color color;
+  const WindowButtons({super.key, this.color = AppColors.bannerText});
 
   @override
   Widget build(BuildContext context) {
@@ -218,11 +311,13 @@ class WindowButtons extends StatelessWidget {
     return Row(
       children: [
         _WindowButton(
+          color: color,
           icon: Icons.remove,
           tooltip: 'Minimize',
           onTap: () => window.minimize(),
         ),
         _WindowButton(
+          color: color,
           icon: Icons.crop_square,
           tooltip: 'Maximize',
           onTap: () {
@@ -234,6 +329,7 @@ class WindowButtons extends StatelessWidget {
           },
         ),
         _WindowButton(
+          color: color,
           icon: Icons.close,
           tooltip: 'Close',
           hoverColor: AppColors.closeHover,
@@ -251,8 +347,10 @@ class _WindowButton extends StatefulWidget {
   final String tooltip;
   final VoidCallback onTap;
   final Color? hoverColor;
+  final Color color;
 
   const _WindowButton({
+    required this.color,
     required this.icon,
     required this.tooltip,
     required this.onTap,
@@ -268,7 +366,7 @@ class _WindowButtonState extends State<_WindowButton> {
 
   @override
   Widget build(BuildContext context) {
-    final hoverBg = widget.hoverColor ?? Colors.white.withValues(alpha: 0.12);
+    final hoverBg = widget.hoverColor ?? widget.color.withValues(alpha: 0.12);
     return Tooltip(
       message: widget.tooltip,
       waitDuration: const Duration(milliseconds: 600),
@@ -283,7 +381,7 @@ class _WindowButtonState extends State<_WindowButton> {
             width: 48,
             height: 56,
             color: _hover ? hoverBg : Colors.transparent,
-            child: Icon(widget.icon, size: 18, color: AppColors.bannerText),
+            child: Icon(widget.icon, size: 18, color: widget.color),
           ),
         ),
       ),
@@ -293,9 +391,9 @@ class _WindowButtonState extends State<_WindowButton> {
 
 class TabBackground extends StatelessWidget {
   final AppTab tab;
-  final bool dark;
+  final List<Color> colors;
   final Widget child;
-  const TabBackground({super.key, required this.tab, required this.dark, required this.child});
+  const TabBackground({super.key, required this.tab, required this.colors, required this.child});
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +403,7 @@ class TabBackground extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: dark ? tab.darkBg : tab.lightBg,
+          colors: colors,
         ),
         image: tab.imageAsset == null
             ? null

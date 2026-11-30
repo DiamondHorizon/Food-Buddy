@@ -57,6 +57,19 @@ class AppColors {
   static Color sidebarFor(Color accent, bool dark) => dark
       ? Color.lerp(accent, Colors.black, 0.7)!
       : Color.lerp(accent, Colors.white, 0.85)!;
+
+  static List<Color> lightBgFor(Color accent) => [
+        Color.lerp(accent, Colors.white, 0.92)!,
+        Color.lerp(accent, Colors.white, 0.78)!,
+      ];
+
+  static List<Color> darkBgFor(Color accent) => [
+        Color.lerp(accent, Colors.black, 0.82)!,
+        Color.lerp(accent, Colors.black, 0.94)!,
+      ];
+
+  static Color onColor(Color background) =>
+      background.computeLuminance() > 0.18 ? const Color(0xFF1F1A14) : Colors.white;
 }
 
 class AppShades extends ThemeExtension<AppShades> {
@@ -136,7 +149,7 @@ ThemeData buildAppTheme([Color accent = AppColors.inventoryAccent, bool dark = f
     seedColor: accent,
     brightness: dark ? Brightness.dark : Brightness.light,
     primary: primary,
-    onPrimary: dark ? AppShades.light.ink : Colors.white,
+    onPrimary: dark ? AppShades.light.ink : AppColors.onColor(primary),
     surface: shades.card,
     onSurface: shades.ink,
     error: dark ? const Color(0xFFFF8A65) : Palette.redOchre,

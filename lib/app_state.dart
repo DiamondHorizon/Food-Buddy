@@ -1,11 +1,18 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import 'ingredient_database.dart';
 import 'recipe_database.dart';
 import 'shopping_list_database.dart';
+import 'settings_database.dart';
 import 'app_theme.dart';
+
+const dietTagOptions = ['Vegetarian', 'Vegan', 'Gluten-free', 'Dairy-free'];
+
+const demoAccountEmail = 'demo@foodbuddy.app';
+const demoAccountPassword = 'foodbuddy';
 
 enum StorageArea { pantry, fridge, freezer }
 
@@ -129,6 +136,7 @@ class Recipe {
   final bool favorite;
   final bool hidden;
   final int clicks;
+  final int timesMade;
 
   const Recipe({
     this.id,
@@ -148,6 +156,7 @@ class Recipe {
     this.favorite = false,
     this.hidden = false,
     this.clicks = 0,
+    this.timesMade = 0,
   });
 
   factory Recipe.fromMap(Map<String, dynamic> row) => Recipe(
@@ -172,6 +181,7 @@ class Recipe {
         favorite: row['favorite'] == 1,
         hidden: row['hidden'] == 1,
         clicks: (row['clicks'] as num?)?.toInt() ?? 0,
+        timesMade: (row['timesMade'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -194,8 +204,22 @@ class AppState extends ChangeNotifier {
   List<Map<String, dynamic>> _savedShoppingRows = [];
   bool darkMode = false;
 
+  Set<String> dietTags = {};
+  List<String> avoidIngredients = [];
+  bool expirationReminders = false;
+  bool useMetric = false;
+  Map<String, Color> pageAccents = {};
+
+  bool signedIn = false;
+  String accountName = 'Food Buddy Tester';
+  String accountEmail = demoAccountEmail;
+  String _accountPassword = demoAccountPassword;
+
+  bool _settingsLoaded = false;
+
   void toggleDarkMode() {
     darkMode = !darkMode;
+    _save('darkMode', darkMode.toString());
     notifyListeners();
   }
 
@@ -205,7 +229,191 @@ class AppState extends ChangeNotifier {
     ingredients = ingredientRows.map(Ingredient.fromMap).toList();
     recipes = recipeRows.map(Recipe.fromMap).toList();
     _savedShoppingRows = await ShoppingListDatabase.instance.getItems();
+    if (!_settingsLoaded) {
+      await _loadSettings();
+      _settingsLoaded = true;
+    }
     notifyListeners();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final s = await SettingsDatabase.instance.getAll();
+      darkMode = s['darkMode'] == 'true';
+      expirationReminders = s['expirationReminders'] == 'true';
+      useMetric = s['useMetric'] == 'true';
+      signedIn = s['signedIn'] == 'true';
+      accountName = s['accountName'] ?? accountName;
+      accountEmail = s['accountEmail'] ?? accountEmail;
+      _accountPassword = s['accountPassword'] ?? _accountPassword;
+      if (s['dietTags'] != null) {
+        dietTags = (jsonDecode(s['dietTags']!) as List).cast<String>().toSet();
+      }
+      if (s['avoidIngredients'] != null) {
+        avoidIngredients = (jsonDecode(s['avoidIngredients']!) as List).cast<String>();
+      }
+      if (s['pageAccents'] != null) {
+        pageAccents = (jsonDecode(s['pageAccents']!) as Map<String, dynamic>)
+            .map((page, value) => MapEntry(page, Color(value as int)));
+      }
+    } catch (e) {
+      debugPrint('Could not load settings: $e');
+    }
+  }
+
+  void _save(String key, String value) {
+    SettingsDatabase.instance.set(key, value);
+  }
+
+
+  void setDietTag(String tag, bool enabled) {
+    enabled ? dietTags.add(tag) : dietTags.remove(tag);
+    _save('dietTags', jsonEncode(dietTags.toList()));
+    notifyListeners();
+  }
+
+  void addAvoidIngredient(String name) {
+    final trimmed = name.trim().toLowerCase();
+    if (trimmed.isEmpty || avoidIngredients.contains(trimmed)) return;
+    avoidIngredients.add(trimmed);
+    _save('avoidIngredients', jsonEncode(avoidIngredients));
+    notifyListeners();
+  }
+
+  void removeAvoidIngredient(String name) {
+    avoidIngredients.remove(name);
+    _save('avoidIngredients', jsonEncode(avoidIngredients));
+    notifyListeners();
+  }
+
+  void setExpirationReminders(bool enabled) {
+    expirationReminders = enabled;
+    _save('expirationReminders', enabled.toString());
+    notifyListeners();
+  }
+
+  void setUseMetric(bool metric) {
+    useMetric = metric;
+    _save('useMetric', metric.toString());
+    notifyListeners();
+  }
+
+  String displayQuantity(String quantity) {
+    final match = RegExp(
+      r'^\s*(\d+(?:\.\d+)?)\s*(fl oz|kg|g|ml|l|oz|lbs|lb|cups|cup)\b(.*)$',
+      caseSensitive: false,
+    ).firstMatch(quantity);
+    if (match == null) return quantity;
+
+    final value = double.parse(match.group(1)!);
+    final unit = match.group(2)!.toLowerCase();
+    final rest = match.group(3)!;
+
+    final (double, String)? converted = useMetric
+        ? switch (unit) {
+            'oz' => (value * 28.35, 'g'),
+            'lb' || 'lbs' => (value * 453.6, 'g'),
+            'cup' || 'cups' => (value * 240, 'ml'),
+            'fl oz' => (value * 29.57, 'ml'),
+            _ => null,
+          }
+        : switch (unit) {
+            'g' => value >= 454 ? (value / 453.6, 'lb') : (value / 28.35, 'oz'),
+            'kg' => (value * 2.205, 'lb'),
+            'ml' => value >= 60 ? (value / 240, 'cups') : (value / 29.57, 'fl oz'),
+            'l' => (value * 4.227, 'cups'),
+            _ => null,
+          };
+    if (converted == null) return quantity;
+
+    final (amount, newUnit) = converted;
+    final text = amount >= 10
+        ? amount.round().toString()
+        : amount.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+    return '$text $newUnit$rest';
+  }
+
+  void resetPageAccents() {
+    pageAccents = {};
+    SettingsDatabase.instance.remove('pageAccents');
+    notifyListeners();
+  }
+
+  void setPageAccent(String page, Color? color) {
+    if (color == null) {
+      pageAccents.remove(page);
+    } else {
+      pageAccents[page] = color;
+    }
+    _save('pageAccents', jsonEncode(pageAccents.map((k, v) => MapEntry(k, v.toARGB32()))));
+    notifyListeners();
+  }
+
+  String? autoHideReason(Recipe r) {
+    if (dietTags.isNotEmpty) {
+      final tags = r.dietRestriction
+          .toLowerCase()
+          .split(',')
+          .map((s) => s.trim())
+          .toSet();
+      if (tags.contains('vegan')) tags.addAll({'vegetarian', 'dairy-free'});
+      final unmet = dietTags.where((t) => !tags.contains(t.toLowerCase())).toList();
+      if (unmet.isNotEmpty) return 'Not ${unmet.join(', ').toLowerCase()}';
+    }
+    for (final avoid in avoidIngredients) {
+      if (r.ingredients.any((i) => i.name.toLowerCase().contains(avoid))) {
+        return 'Contains $avoid';
+      }
+    }
+    return null;
+  }
+
+  bool isHidden(Recipe r) => r.hidden || autoHideReason(r) != null;
+
+  List<(Ingredient, int)> expiringSoon({int days = 7}) {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final result = <(Ingredient, int)>[];
+    for (final item in ingredients) {
+      final date = DateTime.tryParse(item.expiration);
+      if (date == null) continue;
+      final daysLeft = DateUtils.dateOnly(date).difference(today).inDays;
+      if (daysLeft <= days) result.add((item, daysLeft));
+    }
+    result.sort((a, b) => a.$2.compareTo(b.$2));
+    return result;
+  }
+
+
+  bool signIn(String email, String password) {
+    if (email.trim().toLowerCase() != accountEmail.toLowerCase() ||
+        password != _accountPassword) {
+      return false;
+    }
+    signedIn = true;
+    _save('signedIn', 'true');
+    notifyListeners();
+    return true;
+  }
+
+  void signOut() {
+    signedIn = false;
+    _save('signedIn', 'false');
+    notifyListeners();
+  }
+
+  void updateProfile({required String name, required String email}) {
+    if (name.trim().isNotEmpty) accountName = name.trim();
+    if (email.trim().isNotEmpty) accountEmail = email.trim();
+    _save('accountName', accountName);
+    _save('accountEmail', accountEmail);
+    notifyListeners();
+  }
+
+  bool changePassword(String current, String next) {
+    if (current != _accountPassword || next.length < 6) return false;
+    _accountPassword = next;
+    _save('accountPassword', next);
+    return true;
   }
 
   Future<void> addIngredient(Ingredient item) async {
@@ -386,23 +594,31 @@ class AppState extends ChangeNotifier {
     return results;
   }
 
-  List<RecipeMatch> recommendations({DateTime? now, int limit = 6}) {
+  double recommendationScore(RecipeMatch m, MealType slot) {
+    final r = m.recipe;
+    final total = r.ingredients.length;
+    final fitsNow = r.meal == slot || r.type.toLowerCase() == slot.name;
+    return (fitsNow ? 3.0 : 0.0) +
+        (total == 0 ? 0.0 : m.have.length / total * 3) +
+        math.log(1 + r.clicks) * 0.8 +
+        math.log(1 + r.timesMade) * 1.5 +
+        (r.favorite ? 1.5 : 0.0);
+  }
+
+  List<RecipeMatch> recommendations({DateTime? now, int limit = 8}) {
     final slot = mealForHour((now ?? DateTime.now()).hour);
-    final scored = matches().where((m) => !m.recipe.hidden).map((m) {
-      final r = m.recipe;
-      final total = r.ingredients.length;
-      final fitsNow = r.meal == slot || r.type.toLowerCase() == slot.name;
-      final score = (fitsNow ? 3.0 : 0.0) +
-          r.clicks.clamp(0, 10).toDouble() * 0.3 +
-          (total == 0 ? 0.0 : m.have.length / total * 2) +
-          (r.favorite ? 1.0 : 0.0);
-      return (m, score);
-    }).toList()
+    final scored = matches()
+        .where((m) => !isHidden(m.recipe))
+        .map((m) => (m, recommendationScore(m, slot)))
+        .toList()
       ..sort((a, b) => b.$2.compareTo(a.$2));
     return scored.take(limit).map((e) => e.$1).toList();
   }
 
   Future<void> markRecipeAsMade(Recipe recipe) async {
+    if (recipe.id != null) {
+      await RecipeDatabase.instance.incrementTimesMade(recipe.id!);
+    }
     // Fetch current inventory items from the database
     final inventoryRows = await IngredientDatabase.instance.getIngredients();
 

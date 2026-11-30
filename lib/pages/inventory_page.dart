@@ -20,8 +20,10 @@ class InventoryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final expiring = state.expirationReminders ? state.expiringSoon() : const <(Ingredient, int)>[];
+
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: pagePadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -34,6 +36,10 @@ class InventoryPage extends StatelessWidget {
               label: const Text('Add ingredient'),
             ),
           ),
+          if (expiring.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _ExpirationReminder(items: expiring),
+          ],
           const SizedBox(height: 20),
           Expanded(
             child: LayoutBuilder(
@@ -77,6 +83,63 @@ class InventoryPage extends StatelessWidget {
       onAdd: () => _openAddDialog(context, area),
       onQuantityChanged: (item, newQty) => state.updateIngredientQuantity(item, newQty),
       fillHeight: fillHeight,
+    );
+  }
+}
+
+class _ExpirationReminder extends StatelessWidget {
+  final List<(Ingredient, int)> items;
+  const _ExpirationReminder({required this.items});
+
+  String _when(int daysLeft) => switch (daysLeft) {
+        < 0 => 'expired',
+        0 => 'today',
+        1 => 'tomorrow',
+        _ => 'in $daysLeft days',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final shades = AppShades.of(context);
+    final expiredCount = items.where((e) => e.$2 < 0).length;
+    final color = expiredCount > 0 ? Colors.red : Colors.orange;
+
+    return Card(
+      child: Container(
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: color, width: 5)),
+        ),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.notifications_active_outlined, color: color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    expiredCount > 0
+                        ? '$expiredCount expired, ${items.length - expiredCount} expiring this week'
+                        : '${items.length} ${items.length == 1 ? 'item expires' : 'items expire'} this week',
+                    style: TextStyle(fontWeight: FontWeight.w700, color: shades.ink),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    items
+                        .take(6)
+                        .map((e) => '${e.$1.name.toTitleCase()} (${_when(e.$2)})')
+                        .join(' · ') +
+                        (items.length > 6 ? ' · +${items.length - 6} more' : ''),
+                    style: TextStyle(color: shades.muted),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

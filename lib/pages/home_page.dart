@@ -8,11 +8,11 @@ import 'inventory_page.dart';
 import 'recipes_page.dart';
 
 String _greeting(int hour) => switch (hour) {
-      >= 5 && < 12 => 'Good morning',
-      >= 12 && < 17 => 'Good afternoon',
-      >= 17 && < 22 => 'Good evening',
-      _ => 'Late-night cravings?',
-    };
+  >= 5 && < 12 => 'Good morning',
+  >= 12 && < 17 => 'Good afternoon',
+  >= 17 && < 22 => 'Good evening',
+  _ => 'Late-night cravings?',
+};
 
 class HomePage extends StatelessWidget {
   final AppState state;
@@ -44,7 +44,8 @@ class HomePage extends StatelessWidget {
         children: [
           PageHeader(
             title: _greeting(now.hour),
-            subtitle: "It's ${slot.label.toLowerCase()} time. Here's what fits right now.",
+            subtitle:
+                "It's ${slot.label.toLowerCase()} time. Here's what fits right now.",
           ),
           const SizedBox(height: 24),
           const _Heading('Recommended for you'),
@@ -60,7 +61,11 @@ class HomePage extends StatelessWidget {
               runSpacing: 16,
               children: [
                 for (final m in picks)
-                  _PickCard(match: m, slot: slot, onTap: () => _open(context, m)),
+                  _PickCard(
+                    match: m,
+                    slot: slot,
+                    onTap: () => _open(context, m),
+                  ),
               ],
             ),
           if (includeBottomShoppingList) ...[
@@ -117,7 +122,11 @@ class _PickCard extends StatelessWidget {
   final MealType slot;
   final VoidCallback onTap;
 
-  const _PickCard({required this.match, required this.slot, required this.onTap});
+  const _PickCard({
+    required this.match,
+    required this.slot,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +171,8 @@ class _PickCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (r.favorite) Icon(Icons.star_rounded, color: primary, size: 20),
+                    if (r.favorite)
+                      Icon(Icons.star_rounded, color: primary, size: 20),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -172,7 +182,10 @@ class _PickCard extends StatelessWidget {
                   children: [
                     for (final reason in reasons)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: primary.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(20),
@@ -194,7 +207,9 @@ class _PickCard extends StatelessWidget {
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(4),
                   backgroundColor: shades.ink.withValues(alpha: 0.12),
-                  color: fraction == 1 ? shades.matchComplete : shades.matchPartial,
+                  color: fraction == 1
+                      ? shades.matchComplete
+                      : shades.matchPartial,
                 ),
               ],
             ),
@@ -209,10 +224,7 @@ class _ShoppingListPanel extends StatefulWidget {
   final AppState state;
   final bool isSidePanel;
 
-  const _ShoppingListPanel({
-    required this.state,
-    required this.isSidePanel,
-  });
+  const _ShoppingListPanel({required this.state, required this.isSidePanel});
 
   @override
   State<_ShoppingListPanel> createState() => _ShoppingListPanelState();
@@ -245,12 +257,16 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
 
     // Required on iPad/macOS so the share popover knows where to anchor
     final box = context.findRenderObject() as RenderBox?;
-    final origin = box != null ? box.localToGlobal(Offset.zero) & box.size : null;
+    final origin = box != null
+        ? box.localToGlobal(Offset.zero) & box.size
+        : null;
 
-    await Share.share(
-      buffer.toString().trim(),
-      subject: 'My Shopping List',
-      sharePositionOrigin: origin,
+    await SharePlus.instance.share(
+      ShareParams(
+        text: buffer.toString().trim(),
+        subject: 'My Shopping List',
+        sharePositionOrigin: origin,
+      ),
     );
   }
 
@@ -350,10 +366,7 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
           const Divider(height: 1),
 
           // Scrollable Items
-          if (widget.isSidePanel)
-            Expanded(child: listContent)
-          else
-            listContent,
+          if (widget.isSidePanel) Expanded(child: listContent) else listContent,
 
           const Divider(height: 1),
 

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import '../app_state.dart';
 import '../app_theme.dart';
@@ -270,6 +273,61 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
     );
   }
 
+  Future<void> _printShoppingList() async {
+    final items = widget.state.shoppingList;
+    if (items.isEmpty) return;
+
+    await Printing.layoutPdf(
+      name: 'Food_Buddy_Shopping_List',
+      onLayout: (PdfPageFormat format) async {
+        final doc = pw.Document();
+
+        doc.addPage(
+          pw.MultiPage(
+            pageFormat: format,
+            margin: const pw.EdgeInsets.all(32),
+            build: (pw.Context context) => [
+              pw.Header(
+                level: 0,
+                child: pw.Text(
+                  'Shopping List',
+                  style: pw.TextStyle(
+                    fontSize: 24,
+                    fontWeight: pw.FontWeight.bold,
+                  ),
+                ),
+              ),
+              pw.SizedBox(height: 12),
+              for (final item in items)
+                pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                  child: pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+                      pw.Container(
+                        width: 12,
+                        height: 12,
+                        decoration: pw.BoxDecoration(
+                          border: pw.Border.all(width: 1.2),
+                        ),
+                      ),
+                      pw.SizedBox(width: 10),
+                      pw.Text(
+                        item.name,
+                        style: const pw.TextStyle(fontSize: 14),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+
+        return doc.save();
+      },
+    );
+  }
+
   Future<void> _checkOffAndAddToInventory(ShoppingItem item) async {
     final added = await showDialog<Ingredient>(
       context: context,
@@ -349,6 +407,11 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
                       color: shades.ink,
                     ),
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Print shopping list',
+                  icon: const Icon(Icons.print_outlined, size: 20),
+                  onPressed: items.isEmpty ? null : _printShoppingList,
                 ),
                 IconButton(
                   tooltip: 'Share shopping list',

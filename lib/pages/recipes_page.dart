@@ -84,6 +84,7 @@ class RecipesPage extends StatefulWidget {
 class _RecipesPageState extends State<RecipesPage> {
   final Set<MealType> _filters = {};
   bool _showHidden = false;
+  bool _sortByExpiring = false;
 
   // Text search
   _SearchBy _searchBy = _SearchBy.name;
@@ -151,6 +152,70 @@ class _RecipesPageState extends State<RecipesPage> {
     return textMatch && _matchesFilters(r);
   }
 
+  DateTime? _parseExpiration(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final iso = DateTime.tryParse(trimmed);
+    if (iso != null) return iso;
+
+    // Fallback for MM/DD/YYYY
+    final parts = trimmed.split('/');
+    if (parts.length == 3) {
+      final month = int.tryParse(parts[0]);
+      final day = int.tryParse(parts[1]);
+      final year = int.tryParse(parts[2]);
+      if (month != null && day != null && year != null) {
+        return DateTime(year, month, day);
+      }
+    }
+    return null;
+  }
+
+  // Higher score = uses more expiring ingredients, with sooner expirations weighted highest.
+  int _expiringScore(RecipeMatch m) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    final earliestExpiry = <String, DateTime>{};
+    for (final inv in widget.state.ingredients) {
+      final exp = _parseExpiration(inv.expiration);
+      if (exp == null) continue;
+
+      final key = inv.name.trim().toLowerCase();
+      final existing = earliestExpiry[key];
+      if (existing == null || exp.isBefore(existing)) {
+        earliestExpiry[key] = exp;
+      }
+    }
+
+    var score = 0;
+    for (final name in m.have) {
+      final recipeIng = name.trim().toLowerCase();
+
+      // Match exact name first, then fall back to substring match (e.g. "milk" <-> "whole milk")
+      DateTime? exp = earliestExpiry[recipeIng];
+      if (exp == null) {
+        for (final entry in earliestExpiry.entries) {
+          if (entry.key.contains(recipeIng) || recipeIng.contains(entry.key)) {
+            if (exp == null || entry.value.isBefore(exp)) {
+              exp = entry.value;
+            }
+          }
+        }
+      }
+      if (exp == null) continue;
+
+      final expDay = DateTime(exp.year, exp.month, exp.day);
+      final daysLeft = expDay.difference(today).inDays;
+
+      // Any ingredient with an expiration date gets at least 1 pt;
+      // items expiring within 14 days get up to 16 pts.
+      final urgency = (15 - daysLeft).clamp(1, 20);
+      score += urgency;
+    }
+    return score;
+  }
+
   List<String> _availableTypes() {
     final types = <String>['Appetizer', 'Entree', 'Dessert', 'Drink'];
     for (final r in widget.state.recipes) {
@@ -209,6 +274,14 @@ class _RecipesPageState extends State<RecipesPage> {
         .matches(meals: _filters)
         .where((m) => _matchesSearch(m.recipe))
         .toList();
+    if (_sortByExpiring) {
+      matches.sort((a, b) {
+        final scoreDiff = _expiringScore(b).compareTo(_expiringScore(a));
+        if (scoreDiff != 0) return scoreDiff;
+        // Tie-breaker: recipes with more ingredients on hand stay higher
+        return b.have.length.compareTo(a.have.length);
+      });
+    }
     final hidden = matches.where((m) => widget.state.isHidden(m.recipe)).toList();
     final visible = matches.where((m) => !widget.state.isHidden(m.recipe)).toList();
     final favorites = visible.where((m) => m.recipe.favorite).toList();
@@ -235,6 +308,17 @@ class _RecipesPageState extends State<RecipesPage> {
                   setState(() => _query = '');
                 },
               ),
+            IconButton(
+              tooltip: _sortByExpiring
+                  ? 'Sort by ingredient match'
+                  : 'Prioritize soon-to-expire ingredients',
+              isSelected: _sortByExpiring,
+              color: _sortByExpiring ? Theme.of(context).colorScheme.primary : null,
+              icon: Icon(
+                _sortByExpiring ? Icons.hourglass_bottom : Icons.hourglass_empty,
+              ),
+              onPressed: () => setState(() => _sortByExpiring = !_sortByExpiring),
+            ),
             IconButton(
               tooltip: _showHidden
                   ? 'Hide hidden recipes'
@@ -293,7 +377,9 @@ class _RecipesPageState extends State<RecipesPage> {
         children: [
           PageHeader(
             title: 'Recipes',
-            subtitle: 'Sorted by how many ingredients you already have',
+            subtitle: _sortByExpiring
+                ? 'Sorted by using up soon-to-expire ingredients'
+                : 'Sorted by how many ingredients you already have',
             action: FilledButton.icon(
               onPressed: _openAddDialog,
               icon: const Icon(Icons.add),

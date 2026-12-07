@@ -32,14 +32,19 @@ Future<void> main() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
 
-    final window = WindowManager.instance.getCurrent()!;
+    await windowManager.ensureInitialized();
 
-    window.setSize(const Size(1200, 780).toNative(), false);
-    window.minimumSize = const Size(820, 560).toNative();
-    window.titleBarStyle = TitleBarStyle.hidden;
-    window.center();
-    window.show();
-    window.focus();
+    const windowOptions = WindowOptions(
+      size: Size(1200, 780),
+      minimumSize: Size(820, 560),
+      center: true,
+      titleBarStyle: TitleBarStyle.hidden,
+    );
+
+    await windowManager.waitUntilReadyToShow(windowOptions, () async {
+      await windowManager.show();
+      await windowManager.focus();
+    });
   }
   // Android and iOS need no special setup; they use native sqflite automatically.
 

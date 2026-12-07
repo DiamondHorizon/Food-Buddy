@@ -305,26 +305,25 @@ class WindowButtons extends StatelessWidget {
   const WindowButtons({super.key, this.color = AppColors.bannerText});
 
   @override
+  @override
   Widget build(BuildContext context) {
-    final window = WindowManager.instance.getCurrent()!;
-
     return Row(
       children: [
         _WindowButton(
           color: color,
           icon: Icons.remove,
           tooltip: 'Minimize',
-          onTap: () => window.minimize(),
+          onTap: () => windowManager.minimize(),
         ),
         _WindowButton(
           color: color,
           icon: Icons.crop_square,
           tooltip: 'Maximize',
-          onTap: () {
-            if (window.isMaximized) {
-              window.unmaximize();
+          onTap: () async {
+            if (await windowManager.isMaximized()) {
+              await windowManager.unmaximize();
             } else {
-              window.maximize();
+              await windowManager.maximize();
             }
           },
         ),
@@ -333,7 +332,7 @@ class WindowButtons extends StatelessWidget {
           icon: Icons.close,
           tooltip: 'Close',
           hoverColor: AppColors.closeHover,
-          onTap: () => window.close(),
+          onTap: () => windowManager.close(),
         ),
       ],
     );

@@ -1637,4 +1637,52 @@ class RecipeDatabase {
     final db = await instance.database;
     return await db.rawUpdate('UPDATE Recipes SET timesMade = timesMade + 1 WHERE id = ?', [id]);
   }
+
+  Future<int> updateRecipe(
+    int id, {
+    required String name,
+    required String type,
+    required String meal,
+    required String instructions,
+    String ingredients = '',
+    String dietRestriction = '',
+    double? duration,
+    double calories = 0.0,
+    double protein = 0.0,
+    double carbs = 0.0,
+    double fat = 0.0,
+    String difficulty = '',
+    int? servingSize = 1,
+  }) async {
+    final db = await instance.database;
+    return await db.update(
+      'Recipes',
+      {
+        'name': name,
+        'type': type,
+        'meal': meal,
+        'instructions': instructions,
+        'ingredients': ingredients,
+        'dietRestriction': dietRestriction,
+        'duration': duration,
+        'calories': calories,
+        'protein': protein,
+        'carbs': carbs,
+        'fat': fat,
+        'difficulty': difficulty,
+        'servingSize': servingSize,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteRecipe(int id) async {
+    final db = await instance.database;
+    return await db.delete(
+      'Recipes',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
 }

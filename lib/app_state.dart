@@ -689,4 +689,31 @@ class AppState extends ChangeNotifier {
     _savedShoppingRows = await ShoppingListDatabase.instance.getItems();
     notifyListeners();
   }
+
+  Future<void> updateRecipe(Recipe r) async {
+    if (r.id == null) return;
+    await RecipeDatabase.instance.updateRecipe(
+      r.id!,
+      name: r.name,
+      type: r.type,
+      meal: r.meal.label,
+      instructions: r.instructions,
+      ingredients: jsonEncode(r.ingredients.map((i) => i.toJson()).toList()),
+      servingSize: r.servingSize ?? 1,
+      dietRestriction: r.dietRestriction,
+      duration: r.duration?.toDouble(),
+      calories: r.calories,
+      protein: r.protein,
+      carbs: r.carbs,
+      fat: r.fat,
+      difficulty: r.difficulty.label,
+    );
+    await load();
+  }
+
+  Future<void> deleteRecipe(Recipe r) async {
+    if (r.id == null) return;
+    await RecipeDatabase.instance.deleteRecipe(r.id!);
+    await load();
+  }
 }

@@ -242,6 +242,16 @@ class _RecipesPageState extends State<RecipesPage> {
     if (recipe != null) widget.state.addRecipe(recipe);
   }
 
+  Future<void> _openEditDialog(Recipe existing) async {
+    final updated = await showDialog<Recipe>(
+      context: context,
+      builder: (_) => AddRecipeDialog(initialRecipe: existing), // Adjust param name to match your AddRecipeDialog
+    );
+    if (updated != null) {
+      widget.state.updateRecipe(updated);
+    }
+  }
+
   void _openDetails(RecipeMatch match) {
     widget.state.recordOpen(match.recipe);
     showDialog<void>(
@@ -251,6 +261,8 @@ class _RecipesPageState extends State<RecipesPage> {
         state: widget.state,
         onFavorite: () => widget.state.toggleFavorite(match.recipe),
         onHide: () => widget.state.toggleHidden(match.recipe),
+        onEdit: () => _openEditDialog(match.recipe),
+        onDelete: () => widget.state.deleteRecipe(match.recipe),
       ),
     );
   }
@@ -864,6 +876,8 @@ class RecipeDetailDialog extends StatelessWidget {
   final AppState state;
   final VoidCallback onFavorite;
   final VoidCallback onHide;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   const RecipeDetailDialog({
     super.key,
@@ -871,6 +885,8 @@ class RecipeDetailDialog extends StatelessWidget {
     required this.state,
     required this.onFavorite,
     required this.onHide,
+    this.onEdit,
+    this.onDelete,
   });
 
   @override
@@ -898,6 +914,48 @@ class RecipeDetailDialog extends StatelessWidget {
       title: Row(
         children: [
           Expanded(child: Text(r.name)),
+          if (onEdit != null)
+            IconButton(
+              tooltip: 'Edit recipe',
+              onPressed: () {
+                Navigator.pop(context);
+                onEdit!();
+              },
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          if (onDelete != null)
+            IconButton(
+              tooltip: 'Delete recipe',
+              color: Theme.of(context).colorScheme.error,
+              onPressed: () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Delete recipe?'),
+                    content: Text('Are you sure you want to delete "${r.name}"?'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Theme.of(ctx).colorScheme.error,
+                          foregroundColor: Theme.of(ctx).colorScheme.onError,
+                        ),
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Delete'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed == true && context.mounted) {
+                  Navigator.pop(context);
+                  onDelete!();
+                }
+              },
+              icon: const Icon(Icons.delete_outline),
+            ),
           IconButton(
             tooltip: 'Close',
             onPressed: () => Navigator.pop(context),
@@ -1142,7 +1200,9 @@ class _MatchRing extends StatelessWidget {
 }
 
 class AddRecipeDialog extends StatefulWidget {
-  const AddRecipeDialog({super.key});
+  final Recipe? initialRecipe;
+
+  const AddRecipeDialog({super.key, this.initialRecipe});
 
   @override
   State<AddRecipeDialog> createState() => _AddRecipeDialogState();
@@ -1162,12 +1222,47 @@ class _AddRecipeDialogState extends State<AddRecipeDialog> {
   final List<RecipeIngredient> _ingredients = [];
   String? _ingredientError;
 
-  bool _showAdvanced = false; // Tracks if advanced fields are visible
+  bool _showAdvanced = false;
   final TextEditingController _dietRestriction = TextEditingController();
   final TextEditingController _calories = TextEditingController();
   final TextEditingController _protein = TextEditingController();
   final TextEditingController _carbs = TextEditingController();
   final TextEditingController _fat = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final r = widget.initialRecipe;
+    if (r == null) return;
+
+    _name.text = r.name;
+    _type.text = r.type;
+    _instructions.text = r.instructions;
+    _meal = r.meal;
+    _difficulty = r.difficulty;
+    _ingredients.addAll(r.ingredients);
+
+    if (r.duration != null) _duration.text = r.duration.toString();
+    if (r.servingSize != null) _servings.text = r.servingSize.toString();
+
+    _dietRestriction.text = r.dietRestriction;
+    if (r.calories > 0) _calories.text = _formatCleanNum(r.calories);
+    if (r.protein > 0) _protein.text = _formatCleanNum(r.protein);
+    if (r.carbs > 0) _carbs.text = _formatCleanNum(r.carbs);
+    if (r.fat > 0) _fat.text = _formatCleanNum(r.fat);
+
+    // Automatically expand Advanced Options if any advanced values exist
+    if (r.dietRestriction.isNotEmpty ||
+        r.calories > 0 ||
+        r.protein > 0 ||
+        r.carbs > 0 ||
+        r.fat > 0) {
+      _showAdvanced = true;
+    }
+  }
+
+  String _formatCleanNum(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
 
   void _addIngredient() {
     final name = _ingNameController.text.trim().toTitleCase();
@@ -1202,9 +1297,11 @@ class _AddRecipeDialogState extends State<AddRecipeDialog> {
     final double carbValue = double.tryParse(_carbs.text.trim()) ?? 0.0;
     final double fatValue = double.tryParse(_fat.text.trim()) ?? 0.0;
 
+    final existing = widget.initialRecipe;
     Navigator.pop(
       context,
       Recipe(
+        id: existing?.id,
         name: name,
         type: _type.text.trim(),
         meal: _meal,
@@ -1218,6 +1315,10 @@ class _AddRecipeDialogState extends State<AddRecipeDialog> {
         fat: fatValue,
         difficulty: _difficulty,
         ingredients: List.of(_ingredients),
+        favorite: existing?.favorite ?? false,
+        hidden: existing?.hidden ?? false,
+        clicks: existing?.clicks ?? 0,
+        timesMade: existing?.timesMade ?? 0,
       ),
     );
   }
@@ -1242,7 +1343,7 @@ class _AddRecipeDialogState extends State<AddRecipeDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Add recipe'),
+      title: Text(widget.initialRecipe == null ? 'Add recipe' : 'Edit recipe'),
       content: SizedBox(
         width: 460,
         child: SingleChildScrollView(

@@ -22,10 +22,10 @@ class AccountPage extends StatelessWidget {
         child: ListView(
           padding: pagePadding(context),
           children: [
-            const PageHeader(title: 'Account', subtitle: 'Profile and preferences'),
-            const SizedBox(height: 20),
-            state.signedIn ? _ProfileCard(state: state) : _SignInCard(state: state),
-            const SizedBox(height: 16),
+            // const PageHeader(title: 'Account', subtitle: 'Profile and preferences'),
+            // const SizedBox(height: 20),
+            // state.signedIn ? _ProfileCard(state: state) : _SignInCard(state: state),
+            // const SizedBox(height: 16),
             _SectionCard(
               title: 'Dietary preferences',
               subtitle: hiddenByPrefs == 0

@@ -220,6 +220,7 @@ int expirationWarningDays = 7;
   List<String> avoidIngredients = [];
   bool expirationReminders = false;
   bool useMetric = false;
+  bool stylizedMenu = false;
   Map<String, Color> pageAccents = {};
 
   bool signedIn = false;
@@ -344,6 +345,7 @@ int expirationWarningDays = 7;
       darkMode = s['darkMode'] == 'true';
       expirationReminders = s['expirationReminders'] == 'true';
       useMetric = s['useMetric'] == 'true';
+      stylizedMenu = s['stylizedMenu'] == 'true';
       signedIn = s['signedIn'] == 'true';
       accountName = s['accountName'] ?? accountName;
       accountEmail = s['accountEmail'] ?? accountEmail;
@@ -397,6 +399,12 @@ int expirationWarningDays = 7;
   void setUseMetric(bool metric) {
     useMetric = metric;
     _save('useMetric', metric.toString());
+    notifyListeners();
+  }
+
+  void setStylizedMenu(bool enabled) {
+    stylizedMenu = enabled;
+    _save('stylizedMenu', enabled.toString());
     notifyListeners();
   }
 

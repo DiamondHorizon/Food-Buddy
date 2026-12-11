@@ -139,89 +139,93 @@ class _AppShellState extends State<AppShell> {
           },
           child: AnimatedTheme(
             data: buildAppTheme(accent, dark),
-            child: Scaffold(
-              body: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Column(
-                    children: [
-                      AppBanner(
-                        color: accent,
-                        topInset: topInset,
-                        darkMode: dark,
-                        selectedIndex: _selected,
-                        onToggleDarkMode: widget.state.toggleDarkMode,
-                        onOpenFaq: () => setState(() => _selected = _faqIndex),
+            child: DinerStyle(
+              enabled: widget.state.stylizedMenu,
+              child: Scaffold(
+                body: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Column(
+                      children: [
+                        AppBanner(
+                          color: accent,
+                          topInset: topInset,
+                          darkMode: dark,
+                          selectedIndex: _selected,
+                          diner: widget.state.stylizedMenu,
+                          onToggleDarkMode: widget.state.toggleDarkMode,
+                          onOpenFaq: () => setState(() => _selected = _faqIndex),
                         onOpenContact: () => setState(() => _selected = _contactIndex),
                         onOpenSettings: () => setState(() => _selected = _settingsIndex),
-                      ),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 250),
-                              width: railWidth,
-                              color: railColor,
-                            ),
-                            Expanded(
-                              child: TabBackground(
-                                tab: tab,
-                                colors: background,
-                                child: SafeArea(
-                                  top: false,
-                                  left: false,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 180),
-                                    child: KeyedSubtree(
-                                      key: ValueKey(_selected),
-                                      child: _pageFor(_selected),
+                        ),
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 250),
+                                width: railWidth,
+                                color: railColor,
+                              ),
+                              Expanded(
+                                child: TabBackground(
+                                  tab: tab,
+                                  colors: background,
+                                  child: SafeArea(
+                                    top: false,
+                                    left: false,
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 180),
+                                      child: KeyedSubtree(
+                                        key: ValueKey(_selected),
+                                        child: _pageFor(_selected),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_menuPinned)
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _closeMenu,
                         ),
                       ),
-                    ],
-                  ),
-                  if (_menuPinned)
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _closeMenu,
+                    Positioned(
+                      left: 0,
+                      top: bannerHeight,
+                      right: 0,
+                      bottom: 0,
+                      child: BurgerFanMenu(
+                        railWidth: railWidth,
+                        pages: [
+                          for (final t in appTabs.take(_burgerPageCount))
+                            BurgerPage(t.label, t.icon),
+                        ],
+                        selected: _selected,
+                        pinned: _menuPinned,
+                        stylized: widget.state.stylizedMenu,
+                        onBurgerTap: () => setState(() => _menuPinned = !_menuPinned),
+                        onSelect: (i) => setState(() {
+                          _selected = i;
+                          _menuPinned = false;
+                        }),
                       ),
                     ),
-                  Positioned(
-                    left: 0,
-                    top: bannerHeight,
-                    right: 0,
-                    bottom: 0,
-                    child: BurgerFanMenu(
-                      railWidth: railWidth,
-                      pages: [
-                        for (final t in appTabs.take(_burgerPageCount))
-                          BurgerPage(t.label, t.icon),
-                      ],
-                      selected: _selected,
-                      pinned: _menuPinned,
-                      onBurgerTap: () => setState(() => _menuPinned = !_menuPinned),
-                      onSelect: (i) => setState(() {
-                        _selected = i;
-                        _menuPinned = false;
-                      }),
-                    ),
-                  ),
-                  if (_menuPinned) ...[
-                    Positioned(
-                      right: 16,
-                      bottom: media.padding.bottom + 16,
-                      child: Row(
+                    if (_menuPinned) ...[
+                      Positioned(
+                        right: 16,
+                        bottom: media.padding.bottom + 16,
+                        child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Tooltip(
-                            message: 'Contact & Feedback',
+                              message: 'Contact & Feedback',
                             child: FloatingActionButton.small(
                               heroTag: null,
                               backgroundColor: Colors.white,
@@ -236,22 +240,23 @@ class _AppShellState extends State<AppShell> {
                           const SizedBox(width: 10),
                           Tooltip(
                             message: 'FAQ & Help',
-                            child: FloatingActionButton.small(
-                              heroTag: null,
-                              backgroundColor: Colors.white,
-                              foregroundColor: AppShades.light.ink,
-                              onPressed: () => setState(() {
+                              child: FloatingActionButton.small(
+                                heroTag: null,
+                                backgroundColor: Colors.white,
+                                foregroundColor: AppShades.light.ink,
+                                onPressed: () => setState(() {
                                 _selected = _faqIndex;
                                 _menuPinned = false;
                               }),
-                              child: const Icon(Icons.question_mark),
+                                child: const Icon(Icons.question_mark),
+                              ),
                             ),
-                          ),
                         ],
                       ),
-                    ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -267,9 +272,7 @@ class AppBanner extends StatelessWidget {
   final bool darkMode;
   final int selectedIndex;
   final VoidCallback onToggleDarkMode;
-  final VoidCallback onOpenFaq;
-  final VoidCallback onOpenContact;
-  final VoidCallback onOpenSettings;
+  final VoidCallback onAccount;
 
   const AppBanner({
     super.key,
@@ -278,15 +281,13 @@ class AppBanner extends StatelessWidget {
     required this.darkMode,
     required this.selectedIndex,
     required this.onToggleDarkMode,
-    required this.onOpenFaq,
-    required this.onOpenContact,
-    required this.onOpenSettings,
+    required this.onAccount,
   });
 
   @override
   Widget build(BuildContext context) {
-    final fg = AppColors.onColor(color);
-    final title = _LogoText(color: fg);
+    final fg = diner ? DinerColors.cream : AppColors.onColor(color);
+    final Widget title = diner ? const _DinerLogo() : _LogoText(color: fg);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
@@ -305,36 +306,6 @@ class AppBanner extends StatelessWidget {
                 : Align(alignment: Alignment.centerLeft, child: title),
           ),
           IconButton(
-            tooltip: 'FAQ & Help',
-            onPressed: onOpenFaq,
-            color: fg,
-            style: IconButton.styleFrom(
-              backgroundColor: selectedIndex == _faqIndex
-                  ? fg.withValues(alpha: 0.2)
-                  : Colors.transparent,
-            ),
-            icon: Icon(
-              selectedIndex == _faqIndex ? Icons.help : Icons.help_outline,
-            ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Contact & Feedback',
-            onPressed: onOpenContact,
-            color: fg,
-            style: IconButton.styleFrom(
-              backgroundColor: selectedIndex == _contactIndex
-                  ? fg.withValues(alpha: 0.2)
-                  : Colors.transparent,
-            ),
-            icon: Icon(
-              selectedIndex == _contactIndex
-                  ? Icons.support_agent
-                  : Icons.support_agent_outlined,
-            ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
             tooltip: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
             onPressed: onToggleDarkMode,
             color: fg,
@@ -342,17 +313,14 @@ class AppBanner extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           IconButton(
-            tooltip: 'Settings and preferences',
-            onPressed: onOpenSettings,
+            tooltip: 'Account and preferences',
+            onPressed: onAccount,
             color: fg,
             style: IconButton.styleFrom(
-              backgroundColor: selectedIndex == _settingsIndex
-                  ? fg.withValues(alpha: 0.2)
-                  : Colors.transparent,
+              backgroundColor:
+                  accountSelected ? fg.withValues(alpha: 0.2) : Colors.transparent,
             ),
-            icon: Icon(
-              selectedIndex == _settingsIndex ? Icons.settings : Icons.settings_outlined,
-            ),
+            icon: Icon(accountSelected ? Icons.person : Icons.person_outline),
           ),
           SizedBox(width: showCustomWindowButtons ? 12 : 16),
           if (showCustomWindowButtons) WindowButtons(color: fg),

@@ -37,7 +37,8 @@ class IngredientDatabase {
         name TEXT NOT NULL,
         area TEXT NOT NULL DEFAULT 'pantry',
         quantity TEXT,
-        expiration TEXT
+        expiration TEXT,
+        common BOOL
       )
     ''');
   }
@@ -73,5 +74,10 @@ class IngredientDatabase {
   Future<int> deleteItem(int id) async {
     final db = await instance.database;
     return await db.delete('Ingredients', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> clearAll() async {
+    final db = await instance.database;
+    return await db.delete('Ingredients');
   }
 }

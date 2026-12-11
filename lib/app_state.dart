@@ -212,6 +212,10 @@ class AppState extends ChangeNotifier {
   List<Map<String, dynamic>> _savedShoppingRows = [];
   bool darkMode = false;
 
+int defaultStartupTab = 0;
+StorageArea defaultStorageArea = StorageArea.pantry;
+int expirationWarningDays = 7;
+
   Set<String> dietTags = {};
   List<String> avoidIngredients = [];
   bool expirationReminders = false;
@@ -225,6 +229,93 @@ class AppState extends ChangeNotifier {
   String _accountPassword = demoAccountPassword;
 
   bool _settingsLoaded = false;
+
+  void setDefaultStartupTab(int index) {
+    defaultStartupTab = index.clamp(0, 2);
+    _save('defaultStartupTab', defaultStartupTab.toString());
+    notifyListeners();
+  }
+
+  void setDefaultStorageArea(StorageArea area) {
+    defaultStorageArea = area;
+    _save('defaultStorageArea', area.name);
+    notifyListeners();
+  }
+
+  void setExpirationWarningDays(int days) {
+    expirationWarningDays = days;
+    _save('expirationWarningDays', days.toString());
+    notifyListeners();
+  }
+
+  String exportDataAsJson() {
+    return const JsonEncoder.withIndent('  ').convert({
+      'exportedAt': DateTime.now().toIso8601String(),
+      'preferences': {
+        'darkMode': darkMode,
+        'useMetric': useMetric,
+        'expirationReminders': expirationReminders,
+        'expirationWarningDays': expirationWarningDays,
+        'defaultStartupTab': defaultStartupTab,
+        'defaultStorageArea': defaultStorageArea.name,
+        'dietTags': dietTags.toList(),
+        'avoidIngredients': avoidIngredients,
+      },
+      'inventory': [
+        for (final i in ingredients)
+          {
+            'name': i.name,
+            'quantity': i.quantity,
+            'expiration': i.expiration,
+            'area': i.area.name,
+          },
+      ],
+      'shoppingList': [
+        for (final s in shoppingList) s.name,
+      ],
+      'recipes': [
+        for (final r in recipes)
+          {
+            'name': r.name,
+            'type': r.type,
+            'meal': r.meal.label,
+            'dietRestriction': r.dietRestriction,
+            'duration': r.duration,
+            'servingSize': r.servingSize,
+            'favorite': r.favorite,
+            'hidden': r.hidden,
+            'ingredients': r.ingredients.map((ing) => ing.toJson()).toList(),
+            'instructions': r.instructions,
+          },
+      ],
+    });
+  }
+
+  Future<void> clearInventory() async {
+    await IngredientDatabase.instance.clearAll();
+    ingredients = [];
+    notifyListeners();
+  }
+
+  Future<void> clearShoppingList() async {
+    await ShoppingListDatabase.instance.clearAll();
+    _savedShoppingRows = [];
+    notifyListeners();
+  }
+
+  Future<void> resetPreferences() async {
+    await SettingsDatabase.instance.clearAll();
+    darkMode = false;
+    dietTags = {};
+    avoidIngredients = [];
+    expirationReminders = false;
+    expirationWarningDays = 7;
+    useMetric = false;
+    defaultStartupTab = 0;
+    defaultStorageArea = StorageArea.pantry;
+    pageAccents = {};
+    notifyListeners();
+  }
 
   void toggleDarkMode() {
     darkMode = !darkMode;
@@ -248,6 +339,9 @@ class AppState extends ChangeNotifier {
   Future<void> _loadSettings() async {
     try {
       final s = await SettingsDatabase.instance.getAll();
+      defaultStartupTab = int.tryParse(s['defaultStartupTab'] ?? '') ?? 0;
+      defaultStorageArea = storageAreaFrom(s['defaultStorageArea'] ?? 'pantry');
+      expirationWarningDays = int.tryParse(s['expirationWarningDays'] ?? '') ?? 7;
       darkMode = s['darkMode'] == 'true';
       expirationReminders = s['expirationReminders'] == 'true';
       useMetric = s['useMetric'] == 'true';

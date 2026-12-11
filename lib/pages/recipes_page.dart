@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -708,7 +706,7 @@ class _SectionLabel extends StatelessWidget {
     required this.label,
     required this.count,
     this.expanded,
-    this.onTap,
+    this.onTap
   });
 
   @override

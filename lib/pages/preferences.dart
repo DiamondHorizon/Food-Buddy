@@ -75,6 +75,14 @@ class AccountPage extends StatelessWidget {
                   value: state.darkMode,
                   onChanged: (_) => state.toggleDarkMode(),
                 ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.lunch_dining_outlined),
+                  title: const Text('Diner-style menu'),
+                  subtitle: const Text('Illustrated burger, checkerboard and diner banners'),
+                  value: state.stylizedMenu,
+                  onChanged: state.setStylizedMenu,
+                ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.straighten),

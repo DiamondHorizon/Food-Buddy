@@ -12,6 +12,17 @@ class Palette {
   static const purple = Color(0xFF64006F);
 }
 
+class DinerColors {
+  DinerColors._();
+  static const maroon = Color(0xFFA8261F);
+  static const cream = Color(0xFFF3E6C9);
+  static const darkMaroon = Color(0xFF6B1A14);
+  static const darkCream = Color(0xFFA8957A);
+  static const outline = Color(0xFF3B1810);
+  static const neon = Color(0xFFFFD54A);
+  static const fontFamily = 'Lobster';
+}
+
 class AppColors {
   AppColors._();
 

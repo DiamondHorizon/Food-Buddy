@@ -9,6 +9,18 @@ bool isNarrow(BuildContext context) =>
 EdgeInsets pagePadding(BuildContext context) =>
     EdgeInsets.all(isNarrow(context) ? 16 : 24);
 
+class DinerStyle extends InheritedWidget {
+  final bool enabled;
+
+  const DinerStyle({super.key, required this.enabled, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DinerStyle>()?.enabled ?? false;
+
+  @override
+  bool updateShouldNotify(DinerStyle oldWidget) => oldWidget.enabled != enabled;
+}
+
 class PageHeader extends StatelessWidget {
   final String title;
   final String subtitle;
@@ -20,8 +32,41 @@ class PageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final shades = AppShades.of(context);
     final narrow = isNarrow(context);
+    final diner = DinerStyle.of(context);
+    final accent = Theme.of(context).colorScheme.primary;
 
-    final heading = Column(
+    final heading = diner
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  fontFamily: DinerColors.fontFamily,
+                  fontSize: narrow ? 30 : 38,
+                  height: 1.15,
+                  color: accent,
+                  shadows: [
+                    Shadow(
+                      color: shades.ink.withValues(alpha: 0.25),
+                      offset: const Offset(2, 2),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle.toUpperCase(),
+                style: TextStyle(
+                  color: shades.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.6,
+                ),
+              ),
+            ],
+          )
+        : Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(

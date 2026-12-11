@@ -109,95 +109,100 @@ class _AppShellState extends State<AppShell> {
           },
           child: AnimatedTheme(
             data: buildAppTheme(accent, dark),
-            child: Scaffold(
-              body: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Column(
-                    children: [
-                      AppBanner(
-                        color: accent,
-                        topInset: topInset,
-                        darkMode: dark,
-                        accountSelected: _selected == _accountIndex,
-                        onToggleDarkMode: widget.state.toggleDarkMode,
-                        onAccount: () => setState(() => _selected = _accountIndex),
-                      ),
-                      Expanded(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 250),
-                              width: railWidth,
-                              color: railColor,
-                            ),
-                            Expanded(
-                              child: TabBackground(
-                                tab: tab,
-                                colors: background,
-                                child: SafeArea(
-                                  top: false,
-                                  left: false,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 180),
-                                    child: KeyedSubtree(
-                                      key: ValueKey(_selected),
-                                      child: _pageFor(_selected),
+            child: DinerStyle(
+              enabled: widget.state.stylizedMenu,
+              child: Scaffold(
+                body: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Column(
+                      children: [
+                        AppBanner(
+                          color: accent,
+                          topInset: topInset,
+                          darkMode: dark,
+                          accountSelected: _selected == _accountIndex,
+                          diner: widget.state.stylizedMenu,
+                          onToggleDarkMode: widget.state.toggleDarkMode,
+                          onAccount: () => setState(() => _selected = _accountIndex),
+                        ),
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 250),
+                                width: railWidth,
+                                color: railColor,
+                              ),
+                              Expanded(
+                                child: TabBackground(
+                                  tab: tab,
+                                  colors: background,
+                                  child: SafeArea(
+                                    top: false,
+                                    left: false,
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(milliseconds: 180),
+                                      child: KeyedSubtree(
+                                        key: ValueKey(_selected),
+                                        child: _pageFor(_selected),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_menuPinned)
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _closeMenu,
+                        ),
+                      ),
+                    Positioned(
+                      left: 0,
+                      top: bannerHeight,
+                      right: 0,
+                      bottom: 0,
+                      child: BurgerFanMenu(
+                        railWidth: railWidth,
+                        pages: [
+                          for (final t in appTabs.take(_accountIndex))
+                            BurgerPage(t.label, t.icon),
+                        ],
+                        selected: _selected,
+                        pinned: _menuPinned,
+                        stylized: widget.state.stylizedMenu,
+                        onBurgerTap: () => setState(() => _menuPinned = !_menuPinned),
+                        onSelect: (i) => setState(() {
+                          _selected = i;
+                          _menuPinned = false;
+                        }),
+                      ),
+                    ),
+                    if (_menuPinned) ...[
+                      Positioned(
+                        right: 16,
+                        bottom: media.padding.bottom + 16,
+                        child: Tooltip(
+                          message: 'Help (coming soon)',
+                          child: FloatingActionButton.small(
+                            heroTag: null,
+                            backgroundColor: Colors.white,
+                            foregroundColor: AppShades.light.ink,
+                            onPressed: () {},
+                            child: const Icon(Icons.question_mark),
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                  if (_menuPinned)
-                    Positioned.fill(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _closeMenu,
-                      ),
-                    ),
-                  Positioned(
-                    left: 0,
-                    top: bannerHeight,
-                    right: 0,
-                    bottom: 0,
-                    child: BurgerFanMenu(
-                      railWidth: railWidth,
-                      pages: [
-                        for (final t in appTabs.take(_accountIndex))
-                          BurgerPage(t.label, t.icon),
-                      ],
-                      selected: _selected,
-                      pinned: _menuPinned,
-                      onBurgerTap: () => setState(() => _menuPinned = !_menuPinned),
-                      onSelect: (i) => setState(() {
-                        _selected = i;
-                        _menuPinned = false;
-                      }),
-                    ),
-                  ),
-                  if (_menuPinned) ...[
-                    Positioned(
-                      right: 16,
-                      bottom: media.padding.bottom + 16,
-                      child: Tooltip(
-                        message: 'Help (coming soon)',
-                        child: FloatingActionButton.small(
-                          heroTag: null,
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppShades.light.ink,
-                          onPressed: () {},
-                          child: const Icon(Icons.question_mark),
-                        ),
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -214,6 +219,7 @@ class AppBanner extends StatelessWidget {
   final bool accountSelected;
   final VoidCallback onToggleDarkMode;
   final VoidCallback onAccount;
+  final bool diner;
 
   const AppBanner({
     super.key,
@@ -223,49 +229,105 @@ class AppBanner extends StatelessWidget {
     required this.accountSelected,
     required this.onToggleDarkMode,
     required this.onAccount,
+    this.diner = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final fg = AppColors.onColor(color);
-    final title = _LogoText(color: fg);
+    final fg = diner ? DinerColors.cream : AppColors.onColor(color);
+    final Widget title = diner ? const _DinerLogo() : _LogoText(color: fg);
 
+    final row = Row(
+      children: [
+        Expanded(
+          child: isDesktop
+              ? DragToMoveArea(
+                  child: SizedBox.expand(
+                    child: Align(alignment: Alignment.centerLeft, child: title),
+                  ),
+                )
+              : Align(alignment: Alignment.centerLeft, child: title),
+        ),
+        IconButton(
+          tooltip: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
+          onPressed: onToggleDarkMode,
+          color: fg,
+          icon: Icon(darkMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: 'Account and preferences',
+          onPressed: onAccount,
+          color: fg,
+          style: IconButton.styleFrom(
+            backgroundColor:
+                accountSelected ? fg.withValues(alpha: 0.2) : Colors.transparent,
+          ),
+          icon: Icon(accountSelected ? Icons.person : Icons.person_outline),
+        ),
+        SizedBox(width: showCustomWindowButtons ? 12 : 16),
+        if (showCustomWindowButtons) WindowButtons(color: fg),
+      ],
+    );
+
+    if (!diner) {
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        height: 56 + topInset,
+        color: color,
+        padding: EdgeInsets.only(left: isMac ? 76 : 20, top: topInset),
+        child: row,
+      );
+    }
+
+    final base = Color.lerp(color, Colors.black, 0.12)!;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       height: 56 + topInset,
-      color: color,
-      padding: EdgeInsets.only(left: isMac ? 76 : 20, top: topInset),
-      child: Row(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(base, Colors.white, 0.12)!, base],
+        ),
+      ),
+      child: Column(
         children: [
           Expanded(
-            child: isDesktop
-                ? DragToMoveArea(
-                    child: SizedBox.expand(
-                      child: Align(alignment: Alignment.centerLeft, child: title),
-                    ),
-                  )
-                : Align(alignment: Alignment.centerLeft, child: title),
-          ),
-          IconButton(
-            tooltip: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
-            onPressed: onToggleDarkMode,
-            color: fg,
-            icon: Icon(darkMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Account and preferences',
-            onPressed: onAccount,
-            color: fg,
-            style: IconButton.styleFrom(
-              backgroundColor:
-                  accountSelected ? fg.withValues(alpha: 0.2) : Colors.transparent,
+            child: Padding(
+              padding: EdgeInsets.only(left: isMac ? 76 : 20, top: topInset),
+              child: row,
             ),
-            icon: Icon(accountSelected ? Icons.person : Icons.person_outline),
           ),
-          SizedBox(width: showCustomWindowButtons ? 12 : 16),
-          if (showCustomWindowButtons) WindowButtons(color: fg),
+          Container(
+            height: 3,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFF5F5F5), Color(0xFF9E9E9E)],
+              ),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _DinerLogo extends StatelessWidget {
+  const _DinerLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Text(
+      'Food Buddy',
+      style: TextStyle(
+        fontFamily: DinerColors.fontFamily,
+        fontSize: 30,
+        height: 1.0,
+        color: DinerColors.cream,
+        shadows: [Shadow(color: DinerColors.outline, offset: Offset(2, 2))],
       ),
     );
   }

@@ -37,7 +37,8 @@ class IngredientDatabase {
         name TEXT NOT NULL,
         area TEXT NOT NULL DEFAULT 'pantry',
         quantity TEXT,
-        expiration TEXT
+        expiration TEXT,
+        common BOOL
       )
     ''');
   }

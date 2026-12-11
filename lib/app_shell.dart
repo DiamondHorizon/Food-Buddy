@@ -155,8 +155,8 @@ class _AppShellState extends State<AppShell> {
                           diner: widget.state.stylizedMenu,
                           onToggleDarkMode: widget.state.toggleDarkMode,
                           onOpenFaq: () => setState(() => _selected = _faqIndex),
-                        onOpenContact: () => setState(() => _selected = _contactIndex),
-                        onOpenSettings: () => setState(() => _selected = _settingsIndex),
+                          onOpenContact: () => setState(() => _selected = _contactIndex),
+                          onOpenSettings: () => setState(() => _selected = _settingsIndex),
                         ),
                         Expanded(
                           child: Row(
@@ -222,37 +222,37 @@ class _AppShellState extends State<AppShell> {
                         right: 16,
                         bottom: media.padding.bottom + 16,
                         child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Tooltip(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Tooltip(
                               message: 'Contact & Feedback',
-                            child: FloatingActionButton.small(
-                              heroTag: null,
-                              backgroundColor: Colors.white,
-                              foregroundColor: AppShades.light.ink,
-                              onPressed: () => setState(() {
-                                _selected = _contactIndex;
-                                _menuPinned = false;
-                              }),
-                              child: const Icon(Icons.support_agent_outlined),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Tooltip(
-                            message: 'FAQ & Help',
                               child: FloatingActionButton.small(
                                 heroTag: null,
                                 backgroundColor: Colors.white,
                                 foregroundColor: AppShades.light.ink,
                                 onPressed: () => setState(() {
-                                _selected = _faqIndex;
-                                _menuPinned = false;
-                              }),
+                                  _selected = _contactIndex;
+                                  _menuPinned = false;
+                                }),
+                                child: const Icon(Icons.support_agent_outlined),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Tooltip(
+                              message: 'FAQ & Help',
+                              child: FloatingActionButton.small(
+                                heroTag: null,
+                                backgroundColor: Colors.white,
+                                foregroundColor: AppShades.light.ink,
+                                onPressed: () => setState(() {
+                                  _selected = _faqIndex;
+                                  _menuPinned = false;
+                                }),
                                 child: const Icon(Icons.question_mark),
                               ),
                             ),
-                        ],
-                      ),
+                          ],
+                        ),
                       ),
                     ],
                   ],
@@ -272,7 +272,10 @@ class AppBanner extends StatelessWidget {
   final bool darkMode;
   final int selectedIndex;
   final VoidCallback onToggleDarkMode;
-  final VoidCallback onAccount;
+  final VoidCallback onOpenFaq;
+  final VoidCallback onOpenContact;
+  final VoidCallback onOpenSettings;
+  final bool diner;
 
   const AppBanner({
     super.key,
@@ -281,7 +284,10 @@ class AppBanner extends StatelessWidget {
     required this.darkMode,
     required this.selectedIndex,
     required this.onToggleDarkMode,
-    required this.onAccount,
+    required this.onOpenFaq,
+    required this.onOpenContact,
+    required this.onOpenSettings,
+    this.diner = false,
   });
 
   @override
@@ -289,46 +295,135 @@ class AppBanner extends StatelessWidget {
     final fg = diner ? DinerColors.cream : AppColors.onColor(color);
     final Widget title = diner ? const _DinerLogo() : _LogoText(color: fg);
 
+    final row = Row(
+      children: [
+        Expanded(
+          child: isDesktop
+              ? DragToMoveArea(
+                  child: SizedBox.expand(
+                    child: Align(alignment: Alignment.centerLeft, child: title),
+                  ),
+                )
+              : Align(alignment: Alignment.centerLeft, child: title),
+        ),
+        IconButton(
+          tooltip: 'FAQ & Help',
+          onPressed: onOpenFaq,
+          color: fg,
+          style: IconButton.styleFrom(
+            backgroundColor: selectedIndex == _faqIndex
+                ? fg.withValues(alpha: 0.2)
+                : Colors.transparent,
+          ),
+          icon: Icon(
+            selectedIndex == _faqIndex ? Icons.help : Icons.help_outline,
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: 'Contact & Feedback',
+          onPressed: onOpenContact,
+          color: fg,
+          style: IconButton.styleFrom(
+            backgroundColor: selectedIndex == _contactIndex
+                ? fg.withValues(alpha: 0.2)
+                : Colors.transparent,
+          ),
+          icon: Icon(
+            selectedIndex == _contactIndex
+                ? Icons.support_agent
+                : Icons.support_agent_outlined,
+          ),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
+          onPressed: onToggleDarkMode,
+          color: fg,
+          icon: Icon(darkMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
+        ),
+        const SizedBox(width: 4),
+        IconButton(
+          tooltip: 'Settings and preferences',
+          onPressed: onOpenSettings,
+          color: fg,
+          style: IconButton.styleFrom(
+            backgroundColor: selectedIndex == _settingsIndex
+                ? fg.withValues(alpha: 0.2)
+                : Colors.transparent,
+          ),
+          icon: Icon(
+            selectedIndex == _settingsIndex ? Icons.settings : Icons.settings_outlined,
+          ),
+        ),
+        SizedBox(width: showCustomWindowButtons ? 12 : 16),
+        if (showCustomWindowButtons) WindowButtons(color: fg),
+      ],
+    );
+
+    if (!diner) {
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        height: 56 + topInset,
+        color: color,
+        padding: EdgeInsets.only(left: isMac ? 76 : 20, top: topInset),
+        child: row,
+      );
+    }
+
+    final base = Color.lerp(color, Colors.black, 0.12)!;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 250),
       height: 56 + topInset,
-      color: color,
-      padding: EdgeInsets.only(left: isMac ? 76 : 20, top: topInset),
-      child: Row(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color.lerp(base, Colors.white, 0.12)!, base],
+        ),
+      ),
+      child: Column(
         children: [
           Expanded(
-            child: isDesktop
-                ? DragToMoveArea(
-                    child: SizedBox.expand(
-                      child: Align(alignment: Alignment.centerLeft, child: title),
-                    ),
-                  )
-                : Align(alignment: Alignment.centerLeft, child: title),
-          ),
-          IconButton(
-            tooltip: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
-            onPressed: onToggleDarkMode,
-            color: fg,
-            icon: Icon(darkMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            tooltip: 'Account and preferences',
-            onPressed: onAccount,
-            color: fg,
-            style: IconButton.styleFrom(
-              backgroundColor:
-                  accountSelected ? fg.withValues(alpha: 0.2) : Colors.transparent,
+            child: Padding(
+              padding: EdgeInsets.only(left: isMac ? 76 : 20, top: topInset),
+              child: row,
             ),
-            icon: Icon(accountSelected ? Icons.person : Icons.person_outline),
           ),
-          SizedBox(width: showCustomWindowButtons ? 12 : 16),
-          if (showCustomWindowButtons) WindowButtons(color: fg),
+          Container(
+            height: 3,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFF5F5F5), Color(0xFF9E9E9E)],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 }
+
+class _DinerLogo extends StatelessWidget {
+  const _DinerLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Text(
+      'Food Buddy',
+      style: TextStyle(
+        fontFamily: DinerColors.fontFamily,
+        fontSize: 30,
+        height: 1.0,
+        color: DinerColors.cream,
+        shadows: [Shadow(color: DinerColors.outline, offset: Offset(2, 2))],
+      ),
+    );
+  }
+}
+
 
 class _LogoText extends StatelessWidget {
   final Color color;

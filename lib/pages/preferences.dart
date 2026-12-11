@@ -33,13 +33,13 @@ class AccountPage extends StatelessWidget {
         child: ListView(
           padding: pagePadding(context),
           children: [
-            const PageHeader(
-              title: 'Settings & Preferences',
-              subtitle: 'Manage your app behavior, dietary filters, data, and help',
-            ),
-            const SizedBox(height: 20),
-            state.signedIn ? _ProfileCard(state: state) : _SignInCard(state: state),
-            const SizedBox(height: 16),
+            // const PageHeader(
+            //   title: 'Settings & Preferences',
+            //   subtitle: 'Manage your app behavior, dietary filters, data, and help',
+            // ),
+            // const SizedBox(height: 20),
+            // state.signedIn ? _ProfileCard(state: state) : _SignInCard(state: state),
+            // const SizedBox(height: 16),
             _SectionCard(
               title: 'General app settings',
               subtitle: 'Customize default behavior and startup preferences.',
@@ -122,6 +122,15 @@ class AccountPage extends StatelessWidget {
                   title: const Text('Dark mode'),
                   value: state.darkMode,
                   onChanged: (_) => state.toggleDarkMode(),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.lunch_dining_outlined),
+                  title: const Text('Diner-style menu'),
+                  subtitle: const Text('Illustrated burger, checkerboard and diner banners'),
+                  value: state.stylizedMenu,
+                  onChanged: state.setStylizedMenu,
                 ),
                 const Divider(height: 1),
                 ListTile(

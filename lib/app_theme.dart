@@ -41,6 +41,8 @@ class AppColors {
   static const accountBgDark = [Color(0xFF111A2B), Color.fromARGB(255, 7, 13, 23)];
   static const homeBg = [Color(0xFFFFF6DB), Color(0xFFFFE2B8)];
   static const homeBgDark = [Color(0xFF2A1D0B), Color(0xFF1F1508)];
+  static const faqAccent = [Color.fromARGB(255, 134, 100, 179), Color.fromARGB(255, 102, 45, 128)];
+  static const contactAccent = [Color.fromARGB(255, 245, 41, 41), Color.fromARGB(255, 124, 0, 0)];
 
   static const bun = Color(0xFFECB862);
   static const lettuce = Color(0xFF6DB33F);

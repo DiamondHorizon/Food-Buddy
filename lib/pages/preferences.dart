@@ -33,13 +33,13 @@ class AccountPage extends StatelessWidget {
         child: ListView(
           padding: pagePadding(context),
           children: [
-            const PageHeader(
-              title: 'Settings & Preferences',
-              subtitle: 'Manage your app behavior, dietary filters, data, and help',
-            ),
-            const SizedBox(height: 20),
-            state.signedIn ? _ProfileCard(state: state) : _SignInCard(state: state),
-            const SizedBox(height: 16),
+            // const PageHeader(
+            //   title: 'Settings & Preferences',
+            //   subtitle: 'Manage your app behavior, dietary filters, data, and help',
+            // ),
+            // const SizedBox(height: 20),
+            // state.signedIn ? _ProfileCard(state: state) : _SignInCard(state: state),
+            // const SizedBox(height: 16),
             _SectionCard(
               title: 'General app settings',
               subtitle: 'Customize default behavior and startup preferences.',

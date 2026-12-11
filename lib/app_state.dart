@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -137,6 +138,7 @@ class Recipe {
   final bool hidden;
   final int clicks;
   final int timesMade;
+  final Uint8List? image;
 
   const Recipe({
     this.id,
@@ -157,6 +159,7 @@ class Recipe {
     this.hidden = false,
     this.clicks = 0,
     this.timesMade = 0,
+    this.image,
   });
 
   factory Recipe.fromMap(Map<String, dynamic> row) => Recipe(
@@ -182,6 +185,11 @@ class Recipe {
         hidden: row['hidden'] == 1,
         clicks: (row['clicks'] as num?)?.toInt() ?? 0,
         timesMade: (row['timesMade'] as num?)?.toInt() ?? 0,
+        image: switch (row['image']) {
+          final Uint8List bytes => bytes,
+          final List<int> bytes => Uint8List.fromList(bytes),
+          _ => null,
+        },
       );
 }
 
@@ -444,41 +452,47 @@ class AppState extends ChangeNotifier {
       carbs: r.carbs,
       fat: r.fat,
       difficulty: r.difficulty.label,
+      image: r.image,
     );
     await load();
   }
 
   List<ShoppingItem> get shoppingList {
-    final dismissedNames = <String>{};
     final seen = <String>{};
     final items = <ShoppingItem>[];
 
-    // Collect dismissed names and active custom items
     for (final row in _savedShoppingRows) {
       final name = (row['name'] as String).trim().toLowerCase();
-      final isDismissed = row['dismissed'] == 1;
-      final isCustom = row['isCustom'] == 1;
-
-      if (isDismissed) {
-        dismissedNames.add(name);
-      } else if (isCustom && seen.add(name)) {
+      if (row['dismissed'] != 1 && row['isCustom'] == 1 && seen.add(name)) {
         items.add(ShoppingItem(name: name, isCustom: true));
       }
     }
+    return items;
+  }
 
-    // Append missing ingredients from recommended recipes (unless dismissed or already listed)
+  List<ShoppingItem> get shoppingSuggestions {
+    final skip = <String>{};
+    for (final row in _savedShoppingRows) {
+      final name = (row['name'] as String).trim().toLowerCase();
+      if (row['dismissed'] == 1 || row['isCustom'] == 1) skip.add(name);
+    }
+
+    final items = <ShoppingItem>[];
     for (final match in recommendations()) {
       for (final missingIng in match.missing) {
         final normalized = missingIng.trim().toLowerCase();
-        if (normalized.isNotEmpty &&
-            !dismissedNames.contains(normalized) &&
-            seen.add(normalized)) {
-          items.add(ShoppingItem(name: missingIng, isCustom: false));
+        if (normalized.isNotEmpty && skip.add(normalized)) {
+          items.add(ShoppingItem(name: normalized, isCustom: false));
         }
       }
     }
-
     return items;
+  }
+
+  Future<void> addAllShoppingSuggestions() async {
+    await addMissingIngredientsToShoppingList([
+      for (final item in shoppingSuggestions) item.name,
+    ]);
   }
 
   Future<void> addCustomShoppingItem(String name) async {
@@ -676,6 +690,36 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  List<String> usesUp(Recipe recipe) {
+    final usedUp = <String>{};
+    for (final ing in recipe.ingredients) {
+      final needed = _Amount.parse(ing.quantity);
+      if (needed == null) continue;
+
+      final reqName = ing.name.trim().toLowerCase();
+      final matching = ingredients
+          .where((item) => item.name.isNotEmpty && reqName.contains(item.name))
+          .toList();
+      if (matching.isEmpty) continue;
+
+      var onHand = 0.0;
+      var comparable = true;
+      for (final item in matching) {
+        final amount = _Amount.parse(item.quantity);
+        if (amount == null || amount.kind != needed.kind) {
+          comparable = false;
+          break;
+        }
+        onHand += amount.value;
+      }
+
+      if (comparable && onHand > 0 && needed.value >= onHand) {
+        usedUp.addAll(matching.map((item) => item.name));
+      }
+    }
+    return usedUp.toList();
+  }
+
   Future<void> addMissingIngredientsToShoppingList(List<String> names) async {
     for (final name in names) {
       final trimmed = name.trim();
@@ -707,6 +751,7 @@ class AppState extends ChangeNotifier {
       carbs: r.carbs,
       fat: r.fat,
       difficulty: r.difficulty.label,
+      image: r.image,
     );
     await load();
   }
@@ -715,5 +760,40 @@ class AppState extends ChangeNotifier {
     if (r.id == null) return;
     await RecipeDatabase.instance.deleteRecipe(r.id!);
     await load();
+  }
+}
+
+enum _AmountKind { count, mass, volume }
+
+class _Amount {
+  final double value;
+  final _AmountKind kind;
+  const _Amount(this.value, this.kind);
+
+  static const _units = {
+    'g': (1.0, _AmountKind.mass),
+    'gram': (1.0, _AmountKind.mass),
+    'grams': (1.0, _AmountKind.mass),
+    'kg': (1000.0, _AmountKind.mass),
+    'oz': (28.35, _AmountKind.mass),
+    'lb': (453.6, _AmountKind.mass),
+    'lbs': (453.6, _AmountKind.mass),
+    'ml': (1.0, _AmountKind.volume),
+    'l': (1000.0, _AmountKind.volume),
+    'tsp': (5.0, _AmountKind.volume),
+    'tbsp': (15.0, _AmountKind.volume),
+    'cup': (240.0, _AmountKind.volume),
+    'cups': (240.0, _AmountKind.volume),
+  };
+
+  static _Amount? parse(String text) {
+    final match = RegExp(r'^\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]*)').firstMatch(text);
+    if (match == null) return null;
+    final number = double.parse(match.group(1)!);
+    final unit = match.group(2)!.toLowerCase();
+    if (unit.isEmpty) return _Amount(number, _AmountKind.count);
+    final known = _units[unit];
+    if (known == null) return null;
+    return _Amount(number * known.$1, known.$2);
   }
 }

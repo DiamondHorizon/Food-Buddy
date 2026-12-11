@@ -4,6 +4,8 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../pdf_fonts.dart';
+
 import '../app_state.dart';
 import '../app_theme.dart';
 import '../page_header.dart';
@@ -280,7 +282,7 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
     await Printing.layoutPdf(
       name: 'Food_Buddy_Shopping_List',
       onLayout: (PdfPageFormat format) async {
-        final doc = pw.Document();
+        final doc = pw.Document(theme: await pdfTheme());
 
         doc.addPage(
           pw.MultiPage(
@@ -296,6 +298,10 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
                     fontWeight: pw.FontWeight.bold,
                   ),
                 ),
+              ),
+              pw.Text(
+                '${items.length} items · ${DateTime.now().month}/${DateTime.now().day}/${DateTime.now().year}',
+                style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700),
               ),
               pw.SizedBox(height: 12),
               for (final item in items)
@@ -343,47 +349,125 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
   Widget build(BuildContext context) {
     final shades = AppShades.of(context);
     final items = widget.state.shoppingList;
+    final suggestions = widget.state.shoppingSuggestions;
 
-    final listContent = items.isEmpty
-        ? Padding(
-            padding: const EdgeInsets.all(20),
-            child: Text(
-              'Nothing on your shopping list. Missing ingredients from recommended recipes will appear here automatically.',
-              style: TextStyle(color: shades.muted, fontSize: 13.5),
+    final sectionStyle = TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w700,
+      color: shades.muted,
+    );
+
+    final content = <Widget>[
+      if (items.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          child: Text(
+            'Your list is empty. Add items below or pick from the suggestions.',
+            style: TextStyle(color: shades.muted, fontSize: 13.5),
+          ),
+        )
+      else
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            leading: Checkbox(
+              value: false,
+              onChanged: (_) => _checkOffAndAddToInventory(items[i]),
             ),
-          )
-        : ListView.separated(
-            shrinkWrap: !widget.isSidePanel,
-            physics: widget.isSidePanel
-                ? const AlwaysScrollableScrollPhysics()
-                : const NeverScrollableScrollPhysics(),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              return ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                leading: Checkbox(
-                  value: false,
-                  onChanged: (_) => _checkOffAndAddToInventory(item),
+            title: Text(
+              items[i].name,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+            trailing: IconButton(
+              tooltip: 'Remove from list',
+              icon: const Icon(Icons.close, size: 18),
+              onPressed: () => widget.state.dismissShoppingItem(items[i].name),
+            ),
+          ),
+        ],
+      Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _customController,
+                decoration: const InputDecoration(
+                  hintText: 'Add item...',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                 ),
-                title: Text(
-                  item.name,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
+                onSubmitted: (_) => _submitCustomItem(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filled(
+              tooltip: 'Add to shopping list',
+              icon: const Icon(Icons.add),
+              onPressed: _submitCustomItem,
+            ),
+          ],
+        ),
+      ),
+      const Divider(height: 1),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+        child: Row(
+          children: [
+            Expanded(child: Text('Suggestions', style: sectionStyle)),
+            TextButton(
+              onPressed: suggestions.isEmpty
+                  ? null
+                  : () => widget.state.addAllShoppingSuggestions(),
+              child: const Text('Add all'),
+            ),
+            IconButton(
+              tooltip: 'Restore dismissed suggestions',
+              icon: const Icon(Icons.refresh, size: 18),
+              onPressed: () => widget.state.resetDismissedShoppingItems(),
+            ),
+          ],
+        ),
+      ),
+      if (suggestions.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Text(
+            'Missing ingredients from recommended recipes will show up here.',
+            style: TextStyle(color: shades.muted, fontSize: 13),
+          ),
+        )
+      else
+        for (final item in suggestions)
+          ListTile(
+            dense: true,
+            visualDensity: VisualDensity.compact,
+            contentPadding: const EdgeInsets.only(left: 16, right: 4),
+            title: Text(item.name, style: TextStyle(color: shades.muted)),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Add to list',
+                  icon: const Icon(Icons.add_circle_outline, size: 20),
+                  onPressed: () => widget.state.addCustomShoppingItem(item.name),
                 ),
-                subtitle: Text(
-                  item.isCustom ? 'Custom item' : 'From recommendations',
-                  style: TextStyle(fontSize: 11.5, color: shades.muted),
-                ),
-                trailing: IconButton(
-                  tooltip: 'Remove from list',
+                IconButton(
+                  tooltip: 'Dismiss suggestion',
                   icon: const Icon(Icons.close, size: 18),
                   onPressed: () => widget.state.dismissShoppingItem(item.name),
                 ),
-              );
-            },
-          );
+              ],
+            ),
+          ),
+      const SizedBox(height: 8),
+    ];
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -400,7 +484,7 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Shopping List',
+                    items.isEmpty ? 'Shopping List' : 'Shopping List (${items.length})',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
@@ -418,50 +502,14 @@ class _ShoppingListPanelState extends State<_ShoppingListPanel> {
                   icon: const Icon(Icons.share_outlined, size: 20),
                   onPressed: items.isEmpty ? null : _shareShoppingList,
                 ),
-                IconButton(
-                  tooltip: 'Restore dismissed suggestions',
-                  icon: const Icon(Icons.refresh, size: 20),
-                  onPressed: () => widget.state.resetDismissedShoppingItems(),
-                ),
               ],
             ),
           ),
           const Divider(height: 1),
-
-          // Scrollable Items
-          if (widget.isSidePanel) Expanded(child: listContent) else listContent,
-
-          const Divider(height: 1),
-
-          // Bottom Custom Item Input
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _customController,
-                    decoration: const InputDecoration(
-                      hintText: 'Add custom item...',
-                      isDense: true,
-                      border: OutlineInputBorder(),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                    ),
-                    onSubmitted: (_) => _submitCustomItem(),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  tooltip: 'Add to shopping list',
-                  icon: const Icon(Icons.add),
-                  onPressed: _submitCustomItem,
-                ),
-              ],
-            ),
-          ),
+          if (widget.isSidePanel)
+            Expanded(child: ListView(children: content))
+          else
+            ...content,
         ],
       ),
     );

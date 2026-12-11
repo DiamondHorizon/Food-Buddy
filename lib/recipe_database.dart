@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
@@ -22,7 +23,7 @@ class RecipeDatabase {
 
     return await openDatabase(
       path,
-      version: 5,
+      version: 7,
       onCreate: _createDB, // This triggers only on first app launch
       onUpgrade: _upgradeDB,
     );
@@ -55,7 +56,8 @@ class RecipeDatabase {
         favorite INTEGER NOT NULL DEFAULT 0,
         hidden INTEGER NOT NULL DEFAULT 0,
         clicks INTEGER NOT NULL DEFAULT 0,
-        timesMade INTEGER NOT NULL DEFAULT 0
+        timesMade INTEGER NOT NULL DEFAULT 0,
+        image BLOB
       )
     ''');
 
@@ -1516,6 +1518,45 @@ class RecipeDatabase {
       'servingSize': 4
     });
 
+        await _insertIfMissing(db, {
+      'name': 'Pho',
+      'type': 'Entree',
+      'meal': 'Dinner',
+      'instructions': '1. Beef bone: Assorted rib, knuckle, chuck, marrow bones, shank, oxtail cuts are all fine. Parboil for 10 minutes in ~8qt pot. Drain, rinse, and clean the pot. Return beef to pot and bring to boil, then simmer while skimming impurities. 2. Char ginger, onion, and shallots. Add to broth with daikon, rock sugar, and salt. Simmer 3 hours. 3. Remove beef ribes and oxtail and set aside. Simmer the bones for up to 16 hours, replacing water as needed. 4. Toast all the dried spices and steep in the broth for 40 minutes. 5. Remove spices, strain broth, season with MSG and fish sauce to taste. 6. In another pot, boil pho noodles and strain. 7. Arrange noodles and toppings in a bowl. Pour the boiling broth over raw ingredients. Add favorite pho sauces to taste. [Credit: @papabwoi on instagram]',
+      'ingredients': jsonEncode([
+        {'name': 'Beef bone', 'quantity': '2 kg'},
+        {'name': 'Star anise', 'quantity': '5'},
+        {'name': 'Cinammon sticks', 'quantity': '2'},
+        {'name': 'Coriander seeds', 'quantity': '1 tbsp'},
+        {'name': 'Fennel seeds', 'quantity': '1 tsp'},
+        {'name': 'Cardamom pods', 'quantity': '2 pods'},
+        {'name': 'Whole cloves', 'quantity': '5'},
+        {'name': 'Thai chili', 'quantity': '1'},
+        {'name': 'Onion', 'quantity': '1 large'},
+        {'name': 'Ginger', 'quantity': '0.1 lbs'},
+        {'name': 'Daikon', 'quantity': '1, small'},
+        {'name': 'Salt', 'quantity': '2 tbsp'},
+        {'name': 'Rock sugar', 'quantity': '2 tsp'},
+        {'name': 'MSG', 'quantity': '1 tsp'},
+        {'name': 'Fish sauce', 'quantity': '4 tbsp'},
+        {'name': 'Pho rice noodle', 'quantity': '2 packs'},
+        {'name': 'Beef meatballs', 'quantity': '1 pack'},
+        {'name': 'Bean sprouts', 'quantity': '3 cups'},
+        {'name': 'Green onion', 'quantity': '2 cups'},
+        {'name': 'Eye of round', 'quantity': '1 lb'},
+        {'name': 'Thai basil', 'quantity': '15 sprigs'},
+        {'name': 'Serrano pepper', 'quantity': '15 slices'},
+      ]),
+      'dietRestriction': 'None',
+      'duration': 240,
+      'calories': 300.0,
+      'protein': 25.0,
+      'carbs': 50.0,
+      'fat': 10.0,
+      'difficulty': 'Easy',
+      'servingSize': 15
+    });
+
     await _insertIfMissing(db, {
       'name': 'Oxtail Stew',
       'type': 'Entree',
@@ -1560,6 +1601,12 @@ class RecipeDatabase {
     if (oldVersion < 5) {
       await _addColumnIfMissing(db, 'timesMade', 'INTEGER NOT NULL DEFAULT 0');
     }
+    if (oldVersion < 6) {
+      await _insertStarterRecipes(db);
+    }
+    if (oldVersion < 7) {
+      await _addColumnIfMissing(db, 'image', 'BLOB');
+    }
   }
 
   Future _addColumnIfMissing(Database db, String column, String definition) async {
@@ -1587,7 +1634,7 @@ class RecipeDatabase {
   Future<int> insertItem(String name, String type, String meal, String instructions,
       {String ingredients = '', String dietRestriction = '', int? duration,
       double calories = 0.0, double protein = 0.0, double carbs = 0.0, 
-      double fat = 0.0, String difficulty = '', int? servingSize = 1}) async {
+      double fat = 0.0, String difficulty = '', int? servingSize = 1, Uint8List? image}) async {
     final db = await instance.database;
     return await db.insert(
       'Recipes',
@@ -1605,6 +1652,7 @@ class RecipeDatabase {
         'fat': fat,
         'difficulty': difficulty,
         'servingSize': servingSize,
+        'image': image,
       },
     );
   }
@@ -1653,6 +1701,7 @@ class RecipeDatabase {
     double fat = 0.0,
     String difficulty = '',
     int? servingSize = 1,
+    Uint8List? image,
   }) async {
     final db = await instance.database;
     return await db.update(
@@ -1671,6 +1720,7 @@ class RecipeDatabase {
         'fat': fat,
         'difficulty': difficulty,
         'servingSize': servingSize,
+        'image': image,
       },
       where: 'id = ?',
       whereArgs: [id],

@@ -1,10 +1,17 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 import 'package:food_buddy/main.dart';
 
 import '../app_state.dart';
 import '../app_theme.dart';
 import '../page_header.dart';
+import '../pdf_fonts.dart';
 
 enum _SearchBy { name, ingredient }
 
@@ -85,6 +92,7 @@ class _RecipesPageState extends State<RecipesPage> {
   final Set<MealType> _filters = {};
   bool _showHidden = false;
   bool _sortByExpiring = false;
+  bool _useItUp = false;
 
   // Text search
   _SearchBy _searchBy = _SearchBy.name;
@@ -272,6 +280,7 @@ class _RecipesPageState extends State<RecipesPage> {
     child: RecipeCard(
       match: m,
       autoHideReason: widget.state.autoHideReason(m.recipe),
+      usesUp: widget.state.usesUp(m.recipe),
       onTap: () => _openDetails(m),
       onFavorite: () => widget.state.toggleFavorite(m.recipe),
       onHide: () => widget.state.toggleHidden(m.recipe),
@@ -282,10 +291,25 @@ class _RecipesPageState extends State<RecipesPage> {
   Widget build(BuildContext context) {
     final shades = AppShades.of(context);
     final narrow = isNarrow(context);
+    final usesUp = <Recipe, List<String>>{
+      for (final r in widget.state.recipes) r: widget.state.usesUp(r),
+    };
+    final useItUpCount = widget.state
+        .matches(meals: _filters)
+        .where((m) => _matchesSearch(m.recipe) && (usesUp[m.recipe] ?? const <String>[]).isNotEmpty)
+        .length;
     final matches = widget.state
         .matches(meals: _filters)
         .where((m) => _matchesSearch(m.recipe))
+        .where((m) => !_useItUp || (usesUp[m.recipe] ?? const <String>[]).isNotEmpty)
         .toList();
+    if (_useItUp) {
+      matches.sort((a, b) {
+        final diff = (usesUp[b.recipe] ?? const <String>[]).length.compareTo((usesUp[a.recipe] ?? const <String>[]).length);
+        if (diff != 0) return diff;
+        return b.have.length.compareTo(a.have.length);
+      });
+    }
     if (_sortByExpiring) {
       matches.sort((a, b) {
         final scoreDiff = _expiringScore(b).compareTo(_expiringScore(a));
@@ -389,7 +413,9 @@ class _RecipesPageState extends State<RecipesPage> {
         children: [
           PageHeader(
             title: 'Recipes',
-            subtitle: _sortByExpiring
+            subtitle: _useItUp
+                ? 'Recipes that would finish off something you have'
+                : _sortByExpiring
                 ? 'Sorted by using up soon-to-expire ingredients'
                 : 'Sorted by how many ingredients you already have',
             action: FilledButton.icon(
@@ -411,13 +437,23 @@ class _RecipesPageState extends State<RecipesPage> {
                 searchByToggle,
               ],
             ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
+          FilterChip(
+            avatar: const Icon(Icons.recycling, size: 18),
+            label: Text('Use it up ($useItUpCount)'),
+            tooltip: 'Show recipes that would finish off an ingredient you have',
+            selected: _useItUp,
+            onSelected: (on) => setState(() => _useItUp = on),
+          ),
+          const SizedBox(height: 12),
           Expanded(
             child: nothingToShow
                 ? Center(
                     child: Text(
                       _query.trim().isNotEmpty
                           ? 'No recipes match "$_query".'
+                          : _useItUp
+                          ? 'No recipes would finish off anything you have. Ingredients need a quantity like "200g" or "2" to count.'
                           : hidden.isNotEmpty
                           ? 'All matching recipes are hidden. Tap the eye icon in the search bar to show them.'
                           : _activeFilters.hasActiveFilters
@@ -713,6 +749,7 @@ class _SectionLabel extends StatelessWidget {
 class RecipeCard extends StatelessWidget {
   final RecipeMatch match;
   final String? autoHideReason;
+  final List<String> usesUp;
   final VoidCallback onTap;
   final VoidCallback onFavorite;
   final VoidCallback onHide;
@@ -721,6 +758,7 @@ class RecipeCard extends StatelessWidget {
     super.key,
     required this.match,
     this.autoHideReason,
+    this.usesUp = const [],
     required this.onTap,
     required this.onFavorite,
     required this.onHide,
@@ -741,6 +779,19 @@ class RecipeCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
           child: Row(
             children: [
+              if (r.image != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.memory(
+                    r.image!,
+                    width: 64,
+                    height: 64,
+                    cacheWidth: 128,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
               _MatchRing(have: match.have.length, total: r.ingredients.length),
               const SizedBox(width: 16),
               Expanded(
@@ -778,6 +829,25 @@ class RecipeCard extends StatelessWidget {
                         color: complete ? shades.matchComplete : shades.muted,
                       ),
                     ),
+                    if (usesUp.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Icon(Icons.recycling, size: 15, color: primary),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              'Uses up: ${usesUp.join(', ')}',
+                              style: TextStyle(
+                                color: primary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     if (r.hidden || autoHideReason != null) ...[
                       const SizedBox(height: 4),
                       Text(
@@ -871,6 +941,213 @@ List<String> splitInstructionSteps(String text) {
   return steps;
 }
 
+class IngredientLine {
+  final String amount;
+  final String name;
+  final String note;
+  const IngredientLine(this.amount, this.name, this.note);
+}
+
+const _measureWords = {
+  'g', 'kg', 'ml', 'l', 'tsp', 'tbsp', 'cup', 'cups', 'oz', 'fl', 'lb', 'lbs',
+  'pinch', 'pack', 'packs', 'slice', 'slices', 'sprig', 'sprigs', 'clove', 'cloves',
+  'stick', 'sticks', 'bunch', 'can', 'cans', 'tin', 'tins', 'jar', 'jars', 'bag',
+  'piece', 'pieces', 'rasher', 'rashers', 'sheet', 'sheets', 'pod', 'pods',
+  'handful', 'dash', 'thumb-sized',
+};
+
+const _compactUnits = {'g', 'kg', 'ml', 'l'};
+
+String formatAmount(double value) {
+  const fractions = [(0.125, '⅛'), (0.25, '¼'), (0.33, '⅓'), (0.5, '½'), (0.67, '⅔'), (0.75, '¾')];
+  final whole = value.floor();
+  final part = value - whole;
+  if (part < 0.01) return '$whole';
+  for (final (fraction, symbol) in fractions) {
+    if ((part - fraction).abs() < 0.02) {
+      return whole == 0 ? symbol : '$whole$symbol';
+    }
+  }
+  return value.toStringAsFixed(1).replaceFirst(RegExp(r'\.0$'), '');
+}
+
+IngredientLine formatIngredient(String name, String quantity) {
+  final match = RegExp(r'^\s*(\d+(?:\.\d+)?)\s*,?\s*(.*)$').firstMatch(quantity);
+  if (match == null) {
+    return IngredientLine('', name, quantity.trim());
+  }
+
+  final number = formatAmount(double.parse(match.group(1)!));
+  final rest = match.group(2)!.trim();
+  if (rest.isEmpty) return IngredientLine(number, name, '');
+
+  final lowerName = name.toLowerCase();
+  final lowerRest = rest.toLowerCase();
+  if (lowerRest.startsWith(lowerName)) {
+    return IngredientLine(number, rest, '');
+  }
+  final singular = lowerRest.endsWith('s') ? lowerRest.substring(0, lowerRest.length - 1) : lowerRest;
+  final nameWords = lowerName.split(RegExp(r'[\s,]+'));
+  if (singular.length >= 3 &&
+      !singular.contains(' ') &&
+      nameWords.any((w) => w.startsWith(singular))) {
+    return IngredientLine(number, name, '');
+  }
+
+  final words = rest.split(RegExp(r'\s+'));
+  if (words.any((w) => _measureWords.contains(w.toLowerCase()))) {
+    final gap = _compactUnits.contains(lowerRest) ? '' : ' ';
+    return IngredientLine('$number$gap$rest', name, '');
+  }
+  return IngredientLine(number, name, rest);
+}
+
+pw.ImageProvider? _pdfImage(Uint8List? bytes) {
+  if (bytes == null) return null;
+  try {
+    return pw.MemoryImage(bytes);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> printRecipe(Recipe r, String Function(String) convert) async {
+  final steps = splitInstructionSteps(r.instructions);
+  final meta = [
+    if (r.servingSize != null) 'Serves ${r.servingSize}',
+    if (r.duration != null && r.duration! > 0) '${r.duration} min',
+    r.difficulty.label,
+    if (r.calories > 0) '${r.calories.round()} kcal',
+    if (r.dietRestriction.isNotEmpty && r.dietRestriction != 'None') r.dietRestriction,
+  ].join('  ·  ');
+  const grey = PdfColors.grey600;
+  const body = 9.5;
+
+  final photo = _pdfImage(r.image);
+
+  pw.Widget ingredientLine(RecipeIngredient ing) {
+    final line = formatIngredient(ing.name, convert(ing.quantity));
+    return pw.Padding(
+      padding: const pw.EdgeInsets.only(bottom: 2),
+      child: pw.RichText(
+        text: pw.TextSpan(
+          style: const pw.TextStyle(fontSize: body),
+          children: [
+            if (line.amount.isNotEmpty)
+              pw.TextSpan(
+                text: '${line.amount}  ',
+                style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+              ),
+            pw.TextSpan(text: line.name),
+            if (line.note.isNotEmpty)
+              pw.TextSpan(text: ', ${line.note}', style: const pw.TextStyle(color: grey)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  pw.Widget heading(String text) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 10, bottom: 4),
+        child: pw.Text(
+          text,
+          style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold),
+        ),
+      );
+
+  final half = (r.ingredients.length / 2).ceil();
+  final leftColumn = r.ingredients.length > 5 ? r.ingredients.sublist(0, half) : r.ingredients;
+  final rightColumn = r.ingredients.length > 5 ? r.ingredients.sublist(half) : <RecipeIngredient>[];
+
+  await Printing.layoutPdf(
+    name: r.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_'),
+    onLayout: (PdfPageFormat format) async {
+      final doc = pw.Document(theme: await pdfTheme());
+      doc.addPage(
+        pw.MultiPage(
+          pageFormat: format,
+          margin: const pw.EdgeInsets.all(28),
+          build: (pw.Context context) => [
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(
+                        r.name,
+                        style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
+                      ),
+                      pw.SizedBox(height: 3),
+                      pw.Text(meta, style: const pw.TextStyle(fontSize: 9, color: grey)),
+                    ],
+                  ),
+                ),
+                if (photo != null) ...[
+                  pw.SizedBox(width: 12),
+                  pw.ClipRRect(
+                    horizontalRadius: 6,
+                    verticalRadius: 6,
+                    child: pw.Image(photo, width: 84, height: 84, fit: pw.BoxFit.cover),
+                  ),
+                ],
+              ],
+            ),
+            pw.Divider(height: 14, thickness: 0.5, color: PdfColors.grey400),
+            heading('Ingredients'),
+            pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [for (final ing in leftColumn) ingredientLine(ing)],
+                  ),
+                ),
+                if (rightColumn.isNotEmpty) ...[
+                  pw.SizedBox(width: 16),
+                  pw.Expanded(
+                    child: pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [for (final ing in rightColumn) ingredientLine(ing)],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            heading('Instructions'),
+            for (var i = 0; i < steps.length; i++)
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 4),
+                child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    if (steps.length > 1)
+                      pw.SizedBox(
+                        width: 14,
+                        child: pw.Text(
+                          '${i + 1}.',
+                          style: pw.TextStyle(fontSize: body, fontWeight: pw.FontWeight.bold),
+                        ),
+                      ),
+                    pw.Expanded(
+                      child: pw.Text(
+                        steps[i],
+                        style: const pw.TextStyle(fontSize: body, lineSpacing: 1.5),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+      return doc.save();
+    },
+  );
+}
+
 class RecipeDetailDialog extends StatelessWidget {
   final RecipeMatch match;
   final AppState state;
@@ -914,6 +1191,11 @@ class RecipeDetailDialog extends StatelessWidget {
       title: Row(
         children: [
           Expanded(child: Text(r.name)),
+          IconButton(
+            tooltip: 'Print recipe',
+            onPressed: () => printRecipe(r, state.displayQuantity),
+            icon: const Icon(Icons.print_outlined),
+          ),
           if (onEdit != null)
             IconButton(
               tooltip: 'Edit recipe',
@@ -968,6 +1250,18 @@ class RecipeDetailDialog extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (r.image != null) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.memory(
+                  r.image!,
+                  height: 220,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -1054,10 +1348,30 @@ class RecipeDetailDialog extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        ing.quantity.isNotEmpty
-                            ? '${state.displayQuantity(ing.quantity)} ${ing.name}'
-                            : ing.name,
+                      child: Builder(
+                        builder: (context) {
+                          final line = formatIngredient(
+                            ing.name,
+                            state.displayQuantity(ing.quantity),
+                          );
+                          return Text.rich(
+                            TextSpan(
+                              children: [
+                                if (line.amount.isNotEmpty)
+                                  TextSpan(
+                                    text: '${line.amount}  ',
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                TextSpan(text: line.name),
+                                if (line.note.isNotEmpty)
+                                  TextSpan(
+                                    text: ', ${line.note}',
+                                    style: TextStyle(color: shades.muted),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -1228,12 +1542,15 @@ class _AddRecipeDialogState extends State<AddRecipeDialog> {
   final TextEditingController _protein = TextEditingController();
   final TextEditingController _carbs = TextEditingController();
   final TextEditingController _fat = TextEditingController();
+  Uint8List? _image;
 
   @override
   void initState() {
     super.initState();
     final r = widget.initialRecipe;
     if (r == null) return;
+
+    _image = r.image;
 
     _name.text = r.name;
     _type.text = r.type;
@@ -1263,6 +1580,19 @@ class _AddRecipeDialogState extends State<AddRecipeDialog> {
 
   String _formatCleanNum(double v) =>
       v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+
+  Future<void> _pickImage() async {
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1200,
+      maxHeight: 1200,
+      imageQuality: 80,
+    );
+    if (file == null) return;
+    final bytes = await file.readAsBytes();
+    if (!mounted) return;
+    setState(() => _image = bytes);
+  }
 
   void _addIngredient() {
     final name = _ingNameController.text.trim().toTitleCase();
@@ -1319,6 +1649,7 @@ class _AddRecipeDialogState extends State<AddRecipeDialog> {
         hidden: existing?.hidden ?? false,
         clicks: existing?.clicks ?? 0,
         timesMade: existing?.timesMade ?? 0,
+        image: _image,
       ),
     );
   }
@@ -1351,6 +1682,46 @@ class _AddRecipeDialogState extends State<AddRecipeDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_image != null)
+                Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.memory(
+                        _image!,
+                        height: 160,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Row(
+                        children: [
+                          IconButton.filledTonal(
+                            tooltip: 'Change photo',
+                            onPressed: _pickImage,
+                            icon: const Icon(Icons.photo_library_outlined),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton.filledTonal(
+                            tooltip: 'Remove photo',
+                            onPressed: () => setState(() => _image = null),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              else
+                OutlinedButton.icon(
+                  onPressed: _pickImage,
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Add photo'),
+                ),
+              const SizedBox(height: 12),
               TextField(
                 controller: _name,
                 autofocus: true,

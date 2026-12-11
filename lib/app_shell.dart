@@ -99,7 +99,7 @@ class _AppShellState extends State<AppShell> {
         final media = MediaQuery.of(context);
         final topInset = media.padding.top;
         final bannerHeight = 56 + topInset;
-        final railWidth = media.size.width < narrowBreakpoint ? 96.0 : 192.0;
+        final railWidth = media.size.width < narrowBreakpoint ? 64.0 : 112.0;
         final railColor = AppColors.sidebarFor(accent, dark);
 
         return PopScope(

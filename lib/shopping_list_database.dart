@@ -69,4 +69,9 @@ class ShoppingListDatabase {
       whereArgs: [1],
     );
   }
+
+  Future<int> clearAll() async {
+    final db = await instance.database;
+    return await db.delete('ShoppingList');
+  }
 }

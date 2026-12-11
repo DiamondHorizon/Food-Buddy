@@ -32,6 +32,14 @@ class AppColors {
   static const homeBg = [Color(0xFFFFF6DB), Color(0xFFFFE2B8)];
   static const homeBgDark = [Color(0xFF2A1D0B), Color(0xFF1F1508)];
 
+  static const faqAccent = Palette.purple;
+  static const faqBg = [Color(0xFFF6ECFA), Color(0xFFE7D4F0)];
+  static const faqBgDark = [Color(0xFF211026), Color(0xFF120816)];
+
+  static const contactAccent = Color(0xFF00695C);
+  static const contactBg = [Color(0xFFE4F5F2), Color(0xFFC8E8E2)];
+  static const contactBgDark = [Color(0xFF0B221F), Color(0xFF061311)];
+
   static const bun = Color(0xFFECB862);
   static const lettuce = Color(0xFF6DB33F);
   static const cheese = Color(0xFFFFC800);

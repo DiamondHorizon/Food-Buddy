@@ -5,9 +5,11 @@ import 'app_state.dart';
 import 'app_theme.dart';
 import 'burger_sidebar.dart';
 import 'page_header.dart';
-import 'pages/preferences.dart';
+import 'pages/contact_page.dart';
+import 'pages/faq_page.dart';
 import 'pages/home_page.dart';
 import 'pages/inventory_page.dart';
+import 'pages/preferences.dart';
 import 'pages/recipes_page.dart';
 import 'platform.dart';
 
@@ -52,15 +54,32 @@ const appTabs = [
     darkBg: AppColors.recipesBgDark,
   ),
   AppTab(
-    label: 'Account',
-    icon: Icons.person_outline,
+    label: 'Settings',
+    icon: Icons.settings_outlined,
     accent: AppColors.accountAccent,
     lightBg: AppColors.accountBg,
     darkBg: AppColors.accountBgDark,
   ),
+  AppTab(
+    label: 'FAQ',
+    icon: Icons.help_outline,
+    accent: AppColors.faqAccent,
+    lightBg: AppColors.faqBg,
+    darkBg: AppColors.faqBgDark,
+  ),
+  AppTab(
+    label: 'Contact',
+    icon: Icons.support_agent_outlined,
+    accent: AppColors.contactAccent,
+    lightBg: AppColors.contactBg,
+    darkBg: AppColors.contactBgDark,
+  ),
 ];
 
-const _accountIndex = 3;
+const _burgerPageCount = 3;
+const _settingsIndex = 3;
+const _faqIndex = 4;
+const _contactIndex = 5;
 
 class AppShell extends StatefulWidget {
   final AppState state;
@@ -71,14 +90,25 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  int _selected = 0;
+  late int _selected = widget.state.defaultStartupTab.clamp(0, _burgerPageCount - 1);
   bool _menuPinned = false;
 
   Widget _pageFor(int index) => switch (index) {
         0 => HomePage(state: widget.state),
         1 => InventoryPage(state: widget.state),
         2 => RecipesPage(state: widget.state),
-        _ => AccountPage(state: widget.state),
+        3 => AccountPage(
+            state: widget.state,
+            onOpenFaq: () => setState(() => _selected = _faqIndex),
+            onOpenContact: () => setState(() => _selected = _contactIndex),
+          ),
+        4 => FaqPage(
+            onOpenContact: () => setState(() => _selected = _contactIndex),
+          ),
+        _ => ContactPage(
+            state: widget.state,
+            onOpenFaq: () => setState(() => _selected = _faqIndex),
+          ),
       };
 
   void _closeMenu() => setState(() => _menuPinned = false);
@@ -119,9 +149,11 @@ class _AppShellState extends State<AppShell> {
                         color: accent,
                         topInset: topInset,
                         darkMode: dark,
-                        accountSelected: _selected == _accountIndex,
+                        selectedIndex: _selected,
                         onToggleDarkMode: widget.state.toggleDarkMode,
-                        onAccount: () => setState(() => _selected = _accountIndex),
+                        onOpenFaq: () => setState(() => _selected = _faqIndex),
+                        onOpenContact: () => setState(() => _selected = _contactIndex),
+                        onOpenSettings: () => setState(() => _selected = _settingsIndex),
                       ),
                       Expanded(
                         child: Row(
@@ -169,7 +201,7 @@ class _AppShellState extends State<AppShell> {
                     child: BurgerFanMenu(
                       railWidth: railWidth,
                       pages: [
-                        for (final t in appTabs.take(_accountIndex))
+                        for (final t in appTabs.take(_burgerPageCount))
                           BurgerPage(t.label, t.icon),
                       ],
                       selected: _selected,
@@ -185,15 +217,37 @@ class _AppShellState extends State<AppShell> {
                     Positioned(
                       right: 16,
                       bottom: media.padding.bottom + 16,
-                      child: Tooltip(
-                        message: 'Help (coming soon)',
-                        child: FloatingActionButton.small(
-                          heroTag: null,
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppShades.light.ink,
-                          onPressed: () {},
-                          child: const Icon(Icons.question_mark),
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Tooltip(
+                            message: 'Contact & Feedback',
+                            child: FloatingActionButton.small(
+                              heroTag: null,
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppShades.light.ink,
+                              onPressed: () => setState(() {
+                                _selected = _contactIndex;
+                                _menuPinned = false;
+                              }),
+                              child: const Icon(Icons.support_agent_outlined),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Tooltip(
+                            message: 'FAQ & Help',
+                            child: FloatingActionButton.small(
+                              heroTag: null,
+                              backgroundColor: Colors.white,
+                              foregroundColor: AppShades.light.ink,
+                              onPressed: () => setState(() {
+                                _selected = _faqIndex;
+                                _menuPinned = false;
+                              }),
+                              child: const Icon(Icons.question_mark),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
@@ -211,18 +265,22 @@ class AppBanner extends StatelessWidget {
   final Color color;
   final double topInset;
   final bool darkMode;
-  final bool accountSelected;
+  final int selectedIndex;
   final VoidCallback onToggleDarkMode;
-  final VoidCallback onAccount;
+  final VoidCallback onOpenFaq;
+  final VoidCallback onOpenContact;
+  final VoidCallback onOpenSettings;
 
   const AppBanner({
     super.key,
     required this.color,
     required this.topInset,
     required this.darkMode,
-    required this.accountSelected,
+    required this.selectedIndex,
     required this.onToggleDarkMode,
-    required this.onAccount,
+    required this.onOpenFaq,
+    required this.onOpenContact,
+    required this.onOpenSettings,
   });
 
   @override
@@ -247,6 +305,36 @@ class AppBanner extends StatelessWidget {
                 : Align(alignment: Alignment.centerLeft, child: title),
           ),
           IconButton(
+            tooltip: 'FAQ & Help',
+            onPressed: onOpenFaq,
+            color: fg,
+            style: IconButton.styleFrom(
+              backgroundColor: selectedIndex == _faqIndex
+                  ? fg.withValues(alpha: 0.2)
+                  : Colors.transparent,
+            ),
+            icon: Icon(
+              selectedIndex == _faqIndex ? Icons.help : Icons.help_outline,
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Contact & Feedback',
+            onPressed: onOpenContact,
+            color: fg,
+            style: IconButton.styleFrom(
+              backgroundColor: selectedIndex == _contactIndex
+                  ? fg.withValues(alpha: 0.2)
+                  : Colors.transparent,
+            ),
+            icon: Icon(
+              selectedIndex == _contactIndex
+                  ? Icons.support_agent
+                  : Icons.support_agent_outlined,
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
             tooltip: darkMode ? 'Switch to light mode' : 'Switch to dark mode',
             onPressed: onToggleDarkMode,
             color: fg,
@@ -254,14 +342,17 @@ class AppBanner extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           IconButton(
-            tooltip: 'Account and preferences',
-            onPressed: onAccount,
+            tooltip: 'Settings and preferences',
+            onPressed: onOpenSettings,
             color: fg,
             style: IconButton.styleFrom(
-              backgroundColor:
-                  accountSelected ? fg.withValues(alpha: 0.2) : Colors.transparent,
+              backgroundColor: selectedIndex == _settingsIndex
+                  ? fg.withValues(alpha: 0.2)
+                  : Colors.transparent,
             ),
-            icon: Icon(accountSelected ? Icons.person : Icons.person_outline),
+            icon: Icon(
+              selectedIndex == _settingsIndex ? Icons.settings : Icons.settings_outlined,
+            ),
           ),
           SizedBox(width: showCustomWindowButtons ? 12 : 16),
           if (showCustomWindowButtons) WindowButtons(color: fg),
@@ -298,13 +389,10 @@ class _LogoText extends StatelessWidget {
   }
 }
 
-
-
 class WindowButtons extends StatelessWidget {
   final Color color;
   const WindowButtons({super.key, this.color = AppColors.bannerText});
 
-  @override
   @override
   Widget build(BuildContext context) {
     return Row(
@@ -338,8 +426,6 @@ class WindowButtons extends StatelessWidget {
     );
   }
 }
-
-
 
 class _WindowButton extends StatefulWidget {
   final IconData icon;
@@ -392,7 +478,12 @@ class TabBackground extends StatelessWidget {
   final AppTab tab;
   final List<Color> colors;
   final Widget child;
-  const TabBackground({super.key, required this.tab, required this.colors, required this.child});
+  const TabBackground({
+    super.key,
+    required this.tab,
+    required this.colors,
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) {

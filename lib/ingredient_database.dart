@@ -74,4 +74,9 @@ class IngredientDatabase {
     final db = await instance.database;
     return await db.delete('Ingredients', where: 'id = ?', whereArgs: [id]);
   }
+
+  Future<int> clearAll() async {
+    final db = await instance.database;
+    return await db.delete('Ingredients');
+  }
 }

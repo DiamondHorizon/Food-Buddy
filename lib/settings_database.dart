@@ -54,5 +54,10 @@ class SettingsDatabase {
     final db = await instance.database;
     await db.delete('Settings', where: 'key = ?', whereArgs: [key]);
   }
+
+  Future<void> clearAll() async {
+    final db = await instance.database;
+    await db.delete('Settings');
+  }
 }
 // demo@foodbuddy.app / foodbuddy
